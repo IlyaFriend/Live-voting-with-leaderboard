@@ -1,0 +1,161 @@
+# Resource limits keep the results reproducible: failures must reproduce at moderate load and look the same on every run.
+# Docker VM on the demo laptop: 12 CPU / 8 GB. Leave ~3 CPU for k6. Calibrate, then don't touch.
+# Flags are env vars with defaults; scenarios override them: `LEADERBOARD_MODE=count_star docker compose up -d aggregator`.
+
+x-app: &app
+  restart: unless-stopped
+  environment: &app-env
+    REDIS_URL: redis://redis:6379/0
+    KAFKA_BOOTSTRAP: redpanda:9092
+    PG_DSN: postgresql://vote:vote@postgres:5432/vote
+    CONTESTANTS: ${CONTESTANTS:-26}
+    COUNTER_SHARDS: ${COUNTER_SHARDS:-16}
+
+services:
+  nginx:
+    image: nginx:1.27-alpine
+    ports: ["8080:80"]
+    volumes: ["./infra/nginx.conf:/etc/nginx/nginx.conf:ro"]
+    depends_on: [ingest, aggregator]
+    cpus: 1
+
+  ingest:
+    <<: *app
+    build: { context: ./services, args: { SERVICE: ingest } }
+    command: uvicorn main:app --host 0.0.0.0 --port 8000 --no-access-log
+    environment:
+      <<: *app-env
+      WRITE_MODE: ${WRITE_MODE:-queue}
+      ACK_MODE: ${ACK_MODE:-after_write}
+      DEDUP: ${DEDUP:-redis}
+      KAFKA_KEY: ${KAFKA_KEY:-user_id}
+      MAX_INFLIGHT: ${MAX_INFLIGHT:-0}
+      VOTING_OPEN: ${VOTING_OPEN:-true}
+    volumes: ["./data/acks:/acks"]
+    deploy: { replicas: 3 }
+    cpus: 0.75
+    mem_limit: 256m
+    depends_on:
+      redis: { condition: service_started }
+      redpanda-init: { condition: service_completed_successfully }
+
+  worker:
+    <<: *app
+    build: { context: ./services, args: { SERVICE: worker } }
+    command: python main.py
+    environment:
+      <<: *app-env
+      BATCH_SIZE: ${BATCH_SIZE:-500}
+      IDEMPOTENT: ${IDEMPOTENT:-true}
+    deploy: { replicas: "${WORKER_REPLICAS:-4}" }
+    cpus: 0.5
+    mem_limit: 256m
+    depends_on:
+      postgres: { condition: service_healthy }
+      redpanda-init: { condition: service_completed_successfully }
+
+  aggregator:
+    <<: *app
+    build: { context: ./services, args: { SERVICE: aggregator } }
+    command: uvicorn main:app --host 0.0.0.0 --port 8000 --no-access-log
+    environment:
+      <<: *app-env
+      LEADERBOARD_MODE: ${LEADERBOARD_MODE:-snapshot}
+      AGG_INTERVAL_MS: ${AGG_INTERVAL_MS:-1000}
+      CACHE_TTL_S: ${CACHE_TTL_S:-5}
+      VOTING_OPEN: ${VOTING_OPEN:-true}
+    cpus: 0.5
+    mem_limit: 256m
+    depends_on:
+      postgres: { condition: service_healthy }
+
+  redis:
+    image: redis:7-alpine
+    command: redis-server --save "" --appendonly no
+    cpus: 0.5
+    mem_limit: 512m
+
+  redpanda:
+    image: redpandadata/redpanda:v24.2.18
+    command: >
+      redpanda start --mode dev-container --smp 1 --memory 1G --reserve-memory 0M
+      --default-log-level=warn
+      --kafka-addr PLAINTEXT://0.0.0.0:9092 --advertise-kafka-addr PLAINTEXT://redpanda:9092
+    cpus: 1
+    mem_limit: 1536m
+    healthcheck:
+      test: ["CMD-SHELL", "rpk cluster health | grep -q 'Healthy:.*true'"]
+      interval: 3s
+      retries: 30
+
+  redpanda-init:
+    image: redpandadata/redpanda:v24.2.18
+    entrypoint: ["/bin/bash", "-c"]
+    command: ["rpk topic create votes -p 8 -X brokers=redpanda:9092 || rpk topic describe votes -X brokers=redpanda:9092"]
+    depends_on:
+      redpanda: { condition: service_healthy }
+    restart: "no"
+
+  postgres:
+    image: postgres:16-alpine
+    environment: { POSTGRES_USER: vote, POSTGRES_PASSWORD: vote, POSTGRES_DB: vote }
+    command: postgres -c max_connections=200 -c shared_buffers=512MB
+    volumes: ["./db/init.sql:/docker-entrypoint-initdb.d/init.sql:ro"]
+    cpus: 2
+    mem_limit: 2g
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U vote"]
+      interval: 2s
+      retries: 30
+
+  # --- observability -------------------------------------------------------
+  prometheus:
+    image: prom/prometheus:v2.55.1
+    command: --config.file=/etc/prometheus/prometheus.yml --web.enable-remote-write-receiver
+    volumes: ["./infra/prometheus.yml:/etc/prometheus/prometheus.yml:ro"]
+    ports: ["9090:9090"]
+    cpus: 0.5
+
+  grafana:
+    image: grafana/grafana:11.3.0
+    environment:
+      # Local demo only.
+      GF_SECURITY_ADMIN_PASSWORD: admin
+      GF_AUTH_ANONYMOUS_ENABLED: "true"
+      GF_AUTH_ANONYMOUS_ORG_ROLE: Viewer
+      GF_DASHBOARDS_DEFAULT_HOME_DASHBOARD_PATH: /var/lib/grafana/dashboards/voting.json
+    volumes:
+      - ./infra/grafana/provisioning:/etc/grafana/provisioning:ro
+      - ./infra/grafana/dashboards:/var/lib/grafana/dashboards:ro
+    ports: ["3000:3000"]
+    cpus: 0.5
+
+  cadvisor:   # see infra/cgroup_exporter.py for why not the real cAdvisor
+    image: python:3.12-alpine
+    command: python /exporter.py
+    volumes:
+      - ./infra/cgroup_exporter.py:/exporter.py:ro
+      - /var/run/docker.sock:/var/run/docker.sock:ro
+      - /sys/fs/cgroup:/sys/fs/cgroup:ro
+    cpus: 0.2
+
+  postgres-exporter:
+    image: quay.io/prometheuscommunity/postgres-exporter:v0.16.0
+    environment:
+      DATA_SOURCE_NAME: postgresql://vote:vote@postgres:5432/vote?sslmode=disable
+    depends_on: [postgres]
+    cpus: 0.2
+
+  # --- load (run on demand: `docker compose run --rm k6 run /load/vote.js`) --
+  k6:
+    image: grafana/k6:0.55.0
+    profiles: ["load"]
+    environment:
+      BASE_URL: http://nginx
+      K6_PROMETHEUS_RW_SERVER_URL: http://prometheus:9090/api/v1/write
+      K6_PROMETHEUS_RW_TREND_STATS: p(50),p(99)
+      K6_OUT: experimental-prometheus-rw   # env, so `docker compose run k6 run ...` keeps it
+    entrypoint: ["k6"]
+    command: ["run", "/load/vote.js"]
+    volumes: ["./load:/load:ro"]
+    cpus: 3
