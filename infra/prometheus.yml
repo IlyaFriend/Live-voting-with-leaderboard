@@ -1,0 +1,15 @@
+global:
+  scrape_interval: 2s   # dashboard uses rate(...[10s])
+
+scrape_configs:
+  # DNS discovery finds every replica of a scaled service.
+  - job_name: ingest
+    dns_sd_configs: [{ names: [ingest], type: A, port: 8000, refresh_interval: 5s }]
+  - job_name: worker
+    dns_sd_configs: [{ names: [worker], type: A, port: 8000, refresh_interval: 5s }]
+  - job_name: aggregator
+    dns_sd_configs: [{ names: [aggregator], type: A, port: 8000, refresh_interval: 5s }]
+  - job_name: cadvisor
+    static_configs: [{ targets: ["cadvisor:8080"] }]
+  - job_name: postgres
+    static_configs: [{ targets: ["postgres-exporter:9187"] }]

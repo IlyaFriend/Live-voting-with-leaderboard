@@ -23,7 +23,8 @@ A **vote** is a pair *(user, contestant)* with a timestamp. A user is identified
 
 - **Volume:** about 5 million votes in a 10-minute window, about 8,000 votes/s on average,
   with peaks of 3–5× right after the window opens and just before it closes.
-- **Mostly writes:** viewers send votes; the leaderboard is read by a small number of screens and pages that poll it.
+- **Writes and reads:** viewers send votes and watch the leaderboard in the app while the window is open,
+  e.g. 50,000 viewers polling it every 2 s, so reading the leaderboard must not cost a query over all votes.
 - **Skew:** votes follow a Zipf distribution. The top 2–3 contestants receive most of them,
   so their counters are hot keys.
 
@@ -50,7 +51,7 @@ and serves a leaderboard that stays close to the true count, under the load desc
 | Leaderboard freshness | snapshot lags the accepted votes by ≤ 2 s under peak load |
 | Durability | an acknowledged vote is never lost |
 | Exactly-once counting | no vote counted twice, including after retries and component restarts |
-| Availability | ingestion keeps working when one counter shard or one aggregator instance fails |
+| Availability | ingestion keeps working when one counter worker or the aggregator fails |
 
 The leaderboard is **eventually consistent**: during the window it may lag slightly behind the accepted votes.
 The final result must be **exact**.
@@ -71,3 +72,18 @@ The final result must be **exact**.
 ### Out of scope
 
 Authentication and anti-fraud (bots, fake accounts), a production UI, deployment across several data centres.
+
+## Docs
+
+- [Architecture, decisions and the shared contract](docs/ARCHITECTURE.md)
+- [Plan: scenarios, failure matrix, measurements, who does what](docs/PLAN.md)
+- [Scenario template](scenarios/README.md)
+
+## Run
+
+```bash
+docker compose up -d --build        # system + Prometheus (:9090) + Grafana (:3000, admin/admin)
+docker compose run --rm k6 run -e PROFILE=steady -e RATE=1000 /load/vote.js
+```
+
+Dashboard: http://localhost:3000/d/voting?kiosk

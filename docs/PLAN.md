@@ -1,0 +1,105 @@
+# Plan: what we show, who does what, today's schedule
+
+Decisions agreed on 2026-12-08. Roles: A = TBD, B = TBD (fill in names).
+
+## Idea
+
+The defence is recorded: we capture the Grafana dashboard during each run and speed it up into a GIF or MP4.
+It takes about 10 minutes. For each design decision in [ARCHITECTURE.md](ARCHITECTURE.md) we show what happens
+without it. Anti-patterns live in the same codebase and are switched on by env flags
+([contract](ARCHITECTURE.md#flags-env-vars-set-by-scenariosrunsh)), so each comparison changes exactly one thing.
+
+Every scenario gets a Mermaid diagram with the broken path in red, a GIF of the dashboard with an annotation
+at the moment the flag flips, the numbers, and the output of the invariant check (✅/❌).
+
+## Scenarios
+
+| # | Bad decision | What happens | Owner | Priority | Where |
+|---|---|---|---|---|---|
+| 1 | `count(*) GROUP BY` on every leaderboard request | Postgres CPU 100%, leaderboard times out, workers slow down, lag grows to minutes. Ingest keeps working because the queue isolates it; after switching back the workers catch up | B | P1 | slides |
+| 2 | "Fix" #1 with a TTL cache | When the TTL expires, all readers miss at once, so the load becomes a saw-tooth (thundering herd) | B | P2 | report |
+| 3 | One counter per contestant | Row lock on the favourite caps throughput. Grid N = 1, 4, 16, 64 with `BATCH_SIZE=1`, plus a batching run as the alternative fix | B | P1 | slides |
+| 4 | Sync DB write + client retries without backoff | Metastable failure: after a 30 s ×3 spike, offered load is back to 60% but the system stays dead. Three runs: (a) naive; (b) load shedding + backoff with jitter, recovers; (c) our queue, absorbs the spike | A | P1 | slides |
+| 5 | No dedup: `DEDUP=off` + `IDEMPOTENT=false` (worker) | Final result > number of unique users. With only `DEDUP=off` the PK still drops the duplicates, which is the defence-in-depth argument | A (+ worker flag from B) | P2 | report |
+| 6 | Ack before the Kafka write + kill ingest | Acked votes disappear, final < acked | A | P2 | report |
+| 7 | Failures (see matrix) | | A + B | P1/P2 | slides + report |
+| 8 | Kafka key = `contestant_id` | ~60% of traffic in one partition, one consumer busy, the rest idle, lag grows on that partition | A | P2 | report |
+| 9 | B-tree store for a write-heavy vote log (L3) | Postgres inserts votes with random `user_id` into a B-tree: random page writes, page splits, WAL + full-page writes. An LSM store (RocksDB) appends to a memtable and flushes sorted files sequentially, so it sustains a higher insert rate; the cost moves to reads and compaction | A | P2 | report |
+
+Scenario #4 load profile: 1 min at 60% of the measured ceiling, then 30 s at ×3, then 3 min at 60%.
+The main chart shows offered load, actual requests (with retries) and goodput.
+
+Reading profile (for #1): viewers watch the leaderboard in the app, e.g. 50k viewers polling every 2 s.
+
+## Failure matrix
+
+| Kill | Expected | Proves | Owner | Priority |
+|---|---|---|---|---|
+| counter-worker mid-batch | Redelivery, the `ON CONFLICT` drops repeats, no double count | Exactly-once | B | P1 |
+| aggregator | Leaderboard freezes, `lag_seconds` grows, ingest unaffected, catches up after restart | Decoupling, eventual consistency | B | P1 |
+| Postgres for 30 s | Ingest works, votes pile up in Kafka, workers retry and catch up | Queue as a buffer | B | P2 |
+| Redis | Duplicates reach Kafka, the PK drops them, final is exact | Defence in depth | A | P1 |
+| one ingest replica | nginx routes around it, short burst of errors | Horizontal scaling | A | P2 |
+| ingest with `ACK_MODE=before_write` | Acked votes lost (❌ expected) | Why ack after write | A | P2 |
+| Kafka | Ingest returns 503 and never acks; one broker is a SPOF (production needs replication, L5) | The client sees the outage and retries; no vote is acked and then lost | A | P1 |
+
+After every run `tools/check_invariants.py` checks:
+1. every acked user is in `votes`: nothing lost. This is a subset check, because a vote can reach Kafka and
+   then lose its 202 when ingest dies or the client times out. Wait for consumer lag 0 before checking;
+2. `SUM(counters.n)` == `count(*) FROM votes`: nothing double-counted;
+3. final result per contestant == `GROUP BY` over `votes`.
+
+## Measurements
+
+Measure the ceiling first: the max sustained rate of the correct system on the demo laptop (M3 Pro, Docker VM
+12 CPU / 8 GB, resource limits in `docker-compose.yml`). Every scenario is defined in % of the ceiling.
+
+The CPU limits in compose add up to ~13.5 CPU on a 12-CPU VM, ~15.5 with 8 workers for #3. Limits are caps,
+not reservations, but during the ceiling run watch the `CPU throttling` panel and the k6 container. If k6
+itself is starved, lower the replicas or the limits before measuring anything.
+
+Leaderboard lag: `lag_votes` = acked − snapshot sum; `lag_seconds` = now − `counted_through` (min over
+partitions of the last processed `ts`). Grid: `AGG_INTERVAL_MS` = 100, 500, 1000, 2000, 5000 × load
+30/60/90%. Output: a heat map of p99 lag, and Postgres CPU against the interval (what freshness costs).
+
+Hot counter: throughput and lock waits for N = 1, 4, 16, 64 with `BATCH_SIZE=1`, then `BATCH_SIZE=500`.
+
+B-tree vs LSM (#9): a standalone benchmark outside the main pipeline (`tools/bench_lsm/`). Insert 5M unique votes
+in random `user_id` order with a "first write wins" check (`INSERT … ON CONFLICT DO NOTHING` in Postgres vs
+get-then-put in RocksDB), same batch sizes. Measure insert rate over time, bytes written to disk (write
+amplification), size on disk, and the cost of a point lookup. Run it with no other load on the laptop.
+
+## Defence (about 10 min, recorded)
+
+| Min | Block | Who |
+|---|---|---|
+| 1 | Problem, load, architecture | both |
+| 3.5 | Ingest and dedup: #4 (three runs), own failures (Redis, Kafka 503, ack before write) | A |
+| 3.5 | Aggregation: #1, #3 (1 vs N), lag heat map, own failures (worker, aggregator, Postgres) | B |
+| 1 | Invariant checks, conclusions | both |
+
+Record Grafana in kiosk mode (`?kiosk`) with a fixed time range and speed it up 5 to 10 times:
+`ffmpeg -i in.mov -filter:v "setpts=PTS/8" -an out.mp4`.
+
+## Today
+
+| Time | What | Who |
+|---|---|---|
+| 0:00-0:45 | Contract + skeleton (done) | both |
+| 0:45-4:00 | P0 in own branches: correct system end to end, dashboard, checker | A / B |
+| 4:00-4:30 | Integration, measure the ceiling, calibrate % | both |
+| 4:30-7:00 | P1 scenarios + recordings | A / B |
+| 7:00-8:30 | P2 if there's time, otherwise scenario READMEs | A / B |
+| 8:30-10:00 | Results, report, slides | both |
+
+At 7:00 P2 is frozen; after that, finishing the slides comes before any new scenario.
+
+Branches: one per service or scenario (`feat/ingest`, `feat/worker`, `scenario/04-retry-storm`…), merged by PR,
+so the history shows who did what.
+
+## Ownership
+
+| A | B |
+|---|---|
+| `services/ingest`, `load/` (k6), `infra/nginx.conf`, `tools/annotate.sh`, `tools/bench_lsm/`, `docker-compose.yml` | `services/worker`, `services/aggregator`, `infra/grafana`, `infra/prometheus.yml`, `tools/check_invariants.py` |
+| Scenarios 4, 5, 6, 8, 9; failures: Redis, ingest replica, Kafka | Scenarios 1, 2, 3, lag grid; failures: worker, aggregator, Postgres |
