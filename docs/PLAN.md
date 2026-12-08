@@ -24,6 +24,7 @@ at the moment the flag flips, the numbers, and the output of the invariant check
 | 6 | Ack before the Kafka write + kill ingest | Acked votes disappear, final < acked | A | P2 | report |
 | 7 | Failures (see matrix) | | A + B | P1/P2 | slides + report |
 | 8 | Kafka key = `contestant_id` | ~60% of traffic in one partition, one consumer busy, the rest idle, lag grows on that partition | A | P2 | report |
+| 9 | B-tree store for a write-heavy vote log (L3) | Postgres inserts votes with random `user_id` into a B-tree: random page writes, page splits, WAL + full-page writes. An LSM store (RocksDB) appends to a memtable and flushes sorted files sequentially, so it sustains a higher insert rate; the cost moves to reads and compaction | A | P2 | report |
 
 Scenario #4 load profile: 1 min at 60% of the measured ceiling, then 30 s at ×3, then 3 min at 60%.
 The main chart shows offered load, actual requests (with retries) and goodput.
@@ -63,6 +64,11 @@ partitions of the last processed `ts`). Grid: `AGG_INTERVAL_MS` = 100, 500, 1000
 
 Hot counter: throughput and lock waits for N = 1, 4, 16, 64 with `BATCH_SIZE=1`, then `BATCH_SIZE=500`.
 
+B-tree vs LSM (#9): a standalone benchmark outside the main pipeline (`tools/bench_lsm/`). Insert 5M unique votes
+in random `user_id` order with a "first write wins" check (`INSERT … ON CONFLICT DO NOTHING` in Postgres vs
+get-then-put in RocksDB), same batch sizes. Measure insert rate over time, bytes written to disk (write
+amplification), size on disk, and the cost of a point lookup. Run it with no other load on the laptop.
+
 ## Defence (about 10 min, recorded)
 
 | Min | Block | Who |
@@ -95,5 +101,5 @@ so the history shows who did what.
 
 | A | B |
 |---|---|
-| `services/ingest`, `load/` (k6), `infra/nginx.conf`, `tools/annotate.sh`, `docker-compose.yml` | `services/worker`, `services/aggregator`, `infra/grafana`, `infra/prometheus.yml`, `tools/check_invariants.py` |
-| Scenarios 4, 5, 6, 8; failures: Redis, ingest replica, Kafka | Scenarios 1, 2, 3, lag grid; failures: worker, aggregator, Postgres |
+| `services/ingest`, `load/` (k6), `infra/nginx.conf`, `tools/annotate.sh`, `tools/bench_lsm/`, `docker-compose.yml` | `services/worker`, `services/aggregator`, `infra/grafana`, `infra/prometheus.yml`, `tools/check_invariants.py` |
+| Scenarios 4, 5, 6, 8, 9; failures: Redis, ingest replica, Kafka | Scenarios 1, 2, 3, lag grid; failures: worker, aggregator, Postgres |
