@@ -113,7 +113,7 @@ services:
     image: prom/prometheus:v2.55.1
     command: --config.file=/etc/prometheus/prometheus.yml --web.enable-remote-write-receiver
     volumes: ["./infra/prometheus.yml:/etc/prometheus/prometheus.yml:ro"]
-    ports: ["9090:9090"]
+    ports: ["${PROMETHEUS_PORT:-9090}:9090"]
     cpus: 0.5
 
   grafana:
@@ -145,6 +145,20 @@ services:
       DATA_SOURCE_NAME: postgresql://vote:vote@postgres:5432/vote?sslmode=disable
     depends_on: [postgres]
     cpus: 0.2
+
+  # --- B-tree vs LSM benchmark, scenario #9 (`docker compose --profile bench run --rm bench-lsm`) --
+  # Same CPU limit as Postgres; stop the rest of the system while it runs.
+  bench-lsm:
+    build: ./tools/bench_lsm
+    profiles: ["bench"]
+    environment:
+      PG_DSN: postgresql://vote:vote@postgres:5432/vote
+      N: ${N:-5000000}
+    volumes: ["./results:/results"]
+    cpus: 2
+    mem_limit: 2g
+    depends_on:
+      postgres: { condition: service_healthy }
 
   # --- load (run on demand: `docker compose run --rm k6 run /load/vote.js`) --
   k6:
