@@ -12,7 +12,7 @@ flowchart LR
     W -->|INSERT votes ON CONFLICT DO NOTHING<br/>+ UPDATE counters shard| PG[(Postgres<br/>votes + counters)]
     W -->|last processed ts| REDIS
     AGG[aggregator] -->|every T ms: SUM counters| PG
-    AGG -->|leaderboard:snapshot| REDIS
+    AGG -->|worker lag, last ts| REDIS
     NGINX -->|GET /leaderboard| AGG
     PROM[Prometheus] -.scrape.-> ING & W & AGG
     GRAF[Grafana] -.-> PROM
@@ -41,6 +41,19 @@ flowchart LR
 The leaderboard is eventually consistent (L5): it reports how far behind it is (`lag_votes`, `lag_seconds`).
 The final result is exact: it is `SELECT contestant_id, count(*) FROM votes GROUP BY 1` after the window closes.
 
+## Storage and the write path (L3)
+
+Every vote is written twice: appended to the Kafka/Redpanda log (sequential segment files, the same idea as
+an LSM commit log) and inserted into `votes` in Postgres, a heap plus a B-tree index on `user_id`. User ids
+arrive in random order, so each insert touches a random leaf page of that index. Scenario
+[09](../scenarios/09-write-path-lsm/) measures what that costs: about 2.3 times slower than sequential keys of the same length
+while the index fits in memory, and eight times slower at 10M rows once the index outgrows `shared_buffers` (from about 6.75M
+rows here), which a 5 to 10M-vote show reaches.
+
+An LSM store (Cassandra, ScyllaDB) would keep the write rate flat, but it gives up the single transaction
+"store the vote if new and increment its counter" that makes our counting exactly-once. We keep Postgres for
+the prototype and note the switch point in the results.
+
 ## Contract
 
 Everything below is shared between A and B. Change it only by agreement, in a separate PR.
@@ -62,7 +75,7 @@ Everything below is shared between A and B. Change it only by agreement, in a se
 
 ```json
 {"snapshot_at": 1765220000.12, "counted_through": 1765219999.40,
- "lag_votes": 1240, "lag_seconds": 0.72,
+ "pending_in_queue": 830, "lag_votes": 1240, "lag_seconds": 0.72,
  "results": [{"contestant_id": 3, "votes": 120344}, {"contestant_id": 1, "votes": 98012}]}
 ```
 
@@ -102,6 +115,8 @@ ON CONFLICT (contestant_id, shard) DO UPDATE SET n = counters.n + EXCLUDED.n;
 
 Upsert counter rows in a fixed order (sorted by `contestant_id, shard`), otherwise concurrent batches deadlock.
 
+The aggregator keeps the snapshot in memory: it is rebuilt from `counters` within one interval after a restart.
+
 Lag: `counted_through` is the min over partitions of `worker:last_ts`, keyed by partition so a killed
 or rescaled worker leaves no stale entry. When the consumer lag is 0 on every partition, `lag_seconds = 0`
 (otherwise it would grow after the load stops although everything is counted).
@@ -113,14 +128,14 @@ or rescaled worker leaves no stale entry. When the consumer lag is 0 on every pa
 | `voted:{user_id}` | ingest | ingest |
 | `stats:acked_total` (INCR after each 202; resets if Redis dies, so `lag_votes` is approximate then) | ingest | aggregator (`lag_votes`) |
 | `worker:last_ts` (hash: field = partition, value = `ts` of the last committed vote in it) | worker | aggregator (`counted_through`) |
-| `leaderboard:snapshot` (JSON as in `GET /leaderboard`) | aggregator | aggregator |
+| `worker:lag` (hash: field = partition, value = messages not yet processed) | worker | aggregator (`pending_in_queue`, final result) |
 
 ### Ack log (for the invariant checker)
 
 After each 202 the ingest replica appends `user_id,contestant_id` to `/acks/<hostname>.log`
 (line-buffered; bind-mounted to `./data/acks`). It is kept out of Redis because Redis is one of the kill targets.
 
-### Flags (env vars, set by `scenarios/*/run.sh`)
+### Flags (env vars, set by `scenarios/*/run.py`)
 
 | Flag | Service | Values (default first) | Scenario |
 |---|---|---|---|
@@ -151,14 +166,16 @@ k6 options (`-e NAME=value`): `PROFILE` (`steady` \| `spike` \| `readers`), `RAT
 | `ingest_inflight` | gauge | | ingest |
 | `votes_counted_total` | counter | | worker |
 | `worker_batch_seconds` | histogram | | worker |
-| `kafka_consumer_lag` | gauge | `partition` | worker |
+| `kafka_consumer_lag` | gauge | `partition` | worker (its own view; the dashboard uses the broker's `redpanda_kafka_max_offset` - `redpanda_kafka_consumer_group_committed_offset`, which stays right when a worker is stuck) |
 | `leaderboard_snapshot_votes` | gauge | | aggregator |
 | `leaderboard_lag_votes` | gauge | | aggregator |
 | `leaderboard_lag_seconds` | gauge | | aggregator |
+| `leaderboard_served_lag_seconds` | histogram | | aggregator (`lag_seconds` of every leaderboard response) |
 | `aggregation_seconds` | histogram | | aggregator |
 | `leaderboard_requests_total` | counter | `code` | aggregator |
 | `leaderboard_latency_seconds` | histogram | | aggregator |
 | `k6_votes_offered_total` | counter | | k6 (votes users want to send, without retries) |
 | `k6_http_reqs_total` | counter | | k6 (actual requests, with retries) |
+| `k6_leaderboard_ok_total`, `k6_leaderboard_timeout_total`, `k6_leaderboard_5xx_total` | counter | | k6 viewers (`scenarios/readers.js`), one sample per request so short bursts stay visible |
 
 Container CPU, throttling and memory come from `infra/cgroup_exporter.py` (cAdvisor-compatible names; real cAdvisor fails on Docker Desktop with the containerd image store), Postgres connections from postgres-exporter.

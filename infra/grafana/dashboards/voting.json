@@ -70,7 +70,7 @@
           "refId": "A"
         },
         {
-          "expr": "sum(rate(k6_http_reqs_total[10s]))",
+          "expr": "sum(rate(k6_http_reqs_total{scenario!=\"readers\"}[10s]))",
           "legendFormat": "actual requests (with retries)",
           "refId": "B"
         },
@@ -391,7 +391,7 @@
     {
       "id": 9,
       "type": "timeseries",
-      "title": "Kafka consumer lag by partition",
+      "title": "Kafka backlog by partition (broker: high watermark - committed offset)",
       "datasource": {
         "type": "prometheus",
         "uid": "prom"
@@ -407,7 +407,11 @@
           "unit": "short",
           "custom": {
             "lineWidth": 2,
-            "fillOpacity": 10
+            "fillOpacity": 10,
+            "stacking": {
+              "mode": "normal",
+              "group": "A"
+            }
           }
         },
         "overrides": []
@@ -423,16 +427,16 @@
       },
       "targets": [
         {
-          "expr": "sum by (partition) (kafka_consumer_lag)",
-          "legendFormat": "p{{partition}}",
-          "refId": "A"
+          "refId": "A",
+          "legendFormat": "p{{redpanda_partition}}",
+          "expr": "sum by (redpanda_partition) (redpanda_kafka_max_offset{redpanda_topic=\"votes\"}) - sum by (redpanda_partition) (redpanda_kafka_consumer_group_committed_offset{redpanda_group=\"counters\",redpanda_topic=\"votes\"})"
         }
       ]
     },
     {
       "id": 10,
       "type": "timeseries",
-      "title": "Leaderboard reads",
+      "title": "Leaderboard as viewers see it (k6): requests/s by result",
       "datasource": {
         "type": "prometheus",
         "uid": "prom"
@@ -451,7 +455,53 @@
             "fillOpacity": 10
           }
         },
-        "overrides": []
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "200 OK"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "green"
+                }
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "timed out (2 s)"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "red"
+                }
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "5xx"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "orange"
+                }
+              }
+            ]
+          }
+        ]
       },
       "options": {
         "legend": {
@@ -464,14 +514,19 @@
       },
       "targets": [
         {
-          "expr": "sum by (code) (rate(leaderboard_requests_total[10s]))",
-          "legendFormat": "{{code}}/s",
-          "refId": "A"
+          "refId": "A",
+          "legendFormat": "200 OK",
+          "expr": "sum(rate(k6_leaderboard_ok_total[15s]))"
         },
         {
-          "expr": "histogram_quantile(0.99, sum by (le) (rate(leaderboard_latency_seconds_bucket[10s])))",
-          "legendFormat": "p99 latency (s)",
-          "refId": "B"
+          "refId": "B",
+          "legendFormat": "timed out (2 s)",
+          "expr": "sum(rate(k6_leaderboard_timeout_total[15s]))"
+        },
+        {
+          "refId": "C",
+          "legendFormat": "5xx",
+          "expr": "sum(rate(k6_leaderboard_5xx_total[15s]))"
         }
       ]
     },
@@ -595,6 +650,180 @@
           "refId": "A",
           "legendFormat": "{{container_label_com_docker_compose_service}}",
           "expr": "sum by (container_label_com_docker_compose_service) (rate(container_cpu_cfs_throttled_seconds_total[10s]))"
+        }
+      ]
+    },
+    {
+      "id": 14,
+      "type": "timeseries",
+      "title": "Postgres active sessions by wait type (Lock = row contention)",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prom"
+      },
+      "gridPos": {
+        "h": 8,
+        "w": 12,
+        "x": 12,
+        "y": 48
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "custom": {
+            "lineWidth": 2,
+            "fillOpacity": 10
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom"
+        },
+        "tooltip": {
+          "mode": "multi"
+        }
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "legendFormat": "{{wait_event_type}}",
+          "expr": "sum by (wait_event_type) (pg_waiting_sessions)"
+        }
+      ]
+    },
+    {
+      "id": 15,
+      "type": "timeseries",
+      "title": "Leaderboard latency at the server (p50, p99)",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prom"
+      },
+      "gridPos": {
+        "h": 8,
+        "w": 12,
+        "x": 0,
+        "y": 56
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "s",
+          "custom": {
+            "lineWidth": 2,
+            "fillOpacity": 10
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom"
+        },
+        "tooltip": {
+          "mode": "multi"
+        }
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "legendFormat": "p50",
+          "expr": "histogram_quantile(0.5, sum by (le) (rate(leaderboard_latency_seconds_bucket[10s])))"
+        },
+        {
+          "refId": "B",
+          "legendFormat": "p99",
+          "expr": "histogram_quantile(0.99, sum by (le) (rate(leaderboard_latency_seconds_bucket[10s])))"
+        }
+      ]
+    },
+    {
+      "id": 16,
+      "type": "timeseries",
+      "title": "Leaderboard lag served to viewers (mean, p99)",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prom"
+      },
+      "gridPos": {
+        "h": 8,
+        "w": 12,
+        "x": 12,
+        "y": 56
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "s",
+          "custom": {
+            "lineWidth": 2,
+            "fillOpacity": 10
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom"
+        },
+        "tooltip": {
+          "mode": "multi"
+        }
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "legendFormat": "mean",
+          "expr": "sum(rate(leaderboard_served_lag_seconds_sum[10s])) / sum(rate(leaderboard_served_lag_seconds_count[10s]))"
+        },
+        {
+          "refId": "B",
+          "legendFormat": "p99",
+          "expr": "histogram_quantile(0.99, sum by (le) (rate(leaderboard_served_lag_seconds_bucket[10s])))"
+        }
+      ]
+    },
+    {
+      "id": 17,
+      "type": "timeseries",
+      "title": "Votes stored per second (rows inserted into votes, from Postgres)",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prom"
+      },
+      "gridPos": {
+        "h": 8,
+        "w": 12,
+        "x": 0,
+        "y": 64
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "reqps",
+          "custom": {
+            "lineWidth": 2,
+            "fillOpacity": 10
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom"
+        },
+        "tooltip": {
+          "mode": "multi"
+        }
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "legendFormat": "inserted into votes",
+          "expr": "sum(rate(pg_stat_user_tables_n_tup_ins{relname=\"votes\"}[10s]))"
         }
       ]
     }

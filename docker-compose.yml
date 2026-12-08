@@ -124,11 +124,18 @@ services:
       GF_AUTH_ANONYMOUS_ENABLED: "true"
       GF_AUTH_ANONYMOUS_ORG_ROLE: Viewer
       GF_DASHBOARDS_DEFAULT_HOME_DASHBOARD_PATH: /var/lib/grafana/dashboards/voting.json
+      GF_RENDERING_SERVER_URL: http://renderer:8081/render
+      GF_RENDERING_CALLBACK_URL: http://grafana:3000/
     volumes:
       - ./infra/grafana/provisioning:/etc/grafana/provisioning:ro
       - ./infra/grafana/dashboards:/var/lib/grafana/dashboards:ro
     ports: ["3000:3000"]
     cpus: 0.5
+
+  renderer:   # PNGs of dashboard panels for the report: tools/render.py
+    image: grafana/grafana-image-renderer:3.12.0
+    cpus: 1
+    mem_limit: 1g
 
   cadvisor:   # see infra/cgroup_exporter.py for why not the real cAdvisor
     image: python:3.12-alpine
@@ -143,6 +150,8 @@ services:
     image: quay.io/prometheuscommunity/postgres-exporter:v0.16.0
     environment:
       DATA_SOURCE_NAME: postgresql://vote:vote@postgres:5432/vote?sslmode=disable
+    command: --extend.query-path=/queries.yaml
+    volumes: ["./infra/pg_queries.yaml:/queries.yaml:ro"]
     depends_on: [postgres]
     cpus: 0.2
 
@@ -171,5 +180,5 @@ services:
       K6_OUT: experimental-prometheus-rw   # env, so `docker compose run k6 run ...` keeps it
     entrypoint: ["k6"]
     command: ["run", "/load/vote.js"]
-    volumes: ["./load:/load:ro"]
+    volumes: ["./load:/load:ro", "./scenarios:/scenarios:ro"]
     cpus: 3
