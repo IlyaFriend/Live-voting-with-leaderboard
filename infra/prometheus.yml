@@ -13,3 +13,7 @@ scrape_configs:
     static_configs: [{ targets: ["cadvisor:8080"] }]
   - job_name: postgres
     static_configs: [{ targets: ["postgres-exporter:9187"] }]
+  # Broker-side view of the queue: high watermark and committed offsets per partition.
+  - job_name: redpanda
+    metrics_path: /public_metrics
+    static_configs: [{ targets: ["redpanda:9644"] }]
