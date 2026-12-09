@@ -46,6 +46,9 @@ KAFKA_TIMEOUT_S = float(os.environ.get("KAFKA_TIMEOUT_S", "2"))   # longer than 
 REDIS_TIMEOUT_S = float(os.environ.get("REDIS_TIMEOUT_S", "0.5"))
 REDIS_BACKOFF_S = 1.0             # after a Redis error, skip Redis for this long
 PG_POOL_SIZE = int(os.environ.get("PG_POOL_SIZE", "10"))
+# WRITE_MODE=sync_db: extra time each transaction holds its connection, standing in for a database across the
+# network with a synchronous replica (a few ms per commit). On a laptop a commit takes well under 1 ms.
+DB_DELAY_MS = float(os.environ.get("DB_DELAY_MS", "0"))
 ACKS_DIR = os.environ.get("ACKS_DIR", "/acks")
 HOSTNAME = socket.gethostname()
 
@@ -135,7 +138,9 @@ def redis_usable() -> bool:
 def redis_failed(e: Exception):
     """Skip Redis for a while only when it is down; a single slow reply under overload just fails this call."""
     REDIS_ERRORS.labels(type(e).__name__).inc()
-    if not isinstance(e, RedisConnectionError):
+    # The async pool raises a plain ConnectionError when all its connections are busy: that means ingest is
+    # overloaded, not that Redis is down, so it fails open for this call only (found in the ceiling run).
+    if not isinstance(e, RedisConnectionError) or "Too many connections" in str(e):
         return
     if redis_usable():
         print("redis down, skipping it for", REDIS_BACKOFF_S, "s:", e, flush=True)
@@ -189,6 +194,8 @@ async def write_db(vote: dict) -> bool:
             "INSERT INTO votes (user_id, contestant_id, vote_id, voted_at) "
             "VALUES ($1, $2, $3, to_timestamp($4)) ON CONFLICT (user_id) DO NOTHING RETURNING contestant_id",
             vote["user_id"], vote["contestant_id"], uuid.UUID(vote["vote_id"]), vote["ts"])
+        if DB_DELAY_MS:
+            await conn.execute("SELECT pg_sleep($1)", DB_DELAY_MS / 1000)
         if inserted is None:
             return False
         await conn.execute(
