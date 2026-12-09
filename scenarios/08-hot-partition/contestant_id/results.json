@@ -1,0 +1,19 @@
+{
+ "key": "contestant_id",
+ "messages": 179608,
+ "share_per_partition": {
+  "0": 0.163,
+  "1": 0.04,
+  "2": 0.001,
+  "3": 0.03,
+  "4": 0.005,
+  "5": 0.003,
+  "6": 0.055,
+  "7": 0.701
+ },
+ "max_backlog_votes": 67564,
+ "leaderboard_lag_max_s": 65.0,
+ "counted_per_s": 921,
+ "seconds_to_drain_after_load": 73,
+ "checker_passed": true
+}
