@@ -77,6 +77,7 @@ Authentication and anti-fraud (bots, fake accounts), a production UI, deployment
 
 - [Architecture, decisions and the shared contract](docs/ARCHITECTURE.md)
 - [Plan: scenarios, failure matrix, measurements, who does what](docs/PLAN.md)
+- [Results: requirements against measurements, every decision and what happens without it](docs/RESULTS.md)
 - [Scenario template](scenarios/README.md)
 
 ## Run

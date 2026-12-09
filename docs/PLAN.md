@@ -53,6 +53,8 @@ After every run `tools/check_invariants.py` checks:
 
 Measure the ceiling first: the max sustained rate of the correct system on the demo laptop (M3 Pro, Docker VM
 12 CPU / 8 GB, resource limits in `docker-compose.yml`). Every scenario is defined in % of the ceiling.
+Done ([ceiling](../scenarios/ceiling/)): about 6,000 votes/s through ingest, so 60% is about 3,600 votes/s; ingest
+CPU is the most likely limit.
 
 The CPU limits in compose add up to ~13.5 CPU on a 12-CPU VM, ~15.5 with 8 workers for #3. Limits are caps,
 not reservations, but during the ceiling run watch the `CPU throttling` panel and the k6 container. If k6
