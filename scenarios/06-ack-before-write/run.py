@@ -17,8 +17,6 @@ import re
 import subprocess
 import sys
 import time
-import urllib.error
-import urllib.request
 
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), "../../tools"))
 import scenario_lib as s  # noqa: E402
@@ -34,21 +32,6 @@ GIF_PANELS = ["votes_rate", "ingest_outcomes", "ingest_latency"]
 
 def at(t0, second):
     time.sleep(max(0.0, t0 + second - time.time()))
-
-
-def wait_final(timeout=30):
-    """nginx may still send the first requests to the old aggregator container: wait until /results/final answers."""
-    deadline = time.time() + timeout
-    while time.time() < deadline:
-        try:
-            urllib.request.urlopen("http://localhost:8080/results/final", timeout=2)
-            return
-        except urllib.error.HTTPError as e:
-            if e.code not in (502, 503, 504):
-                return
-        except OSError:
-            pass
-        time.sleep(1)
 
 
 def run(mode):
@@ -79,7 +62,7 @@ def run(mode):
     finished = s.now_ms()
     s.wait_drain()
     s.up("aggregator", VOTING_OPEN="false")
-    wait_final()
+    s.wait_final()
     ok = s.check_invariants(out)
     text = open(os.path.join(out, "invariants.txt")).read()
     acked = re.search(r"acked users: (\d+)", text)
