@@ -1,20 +1,20 @@
 [
  {
   "rate": 1000,
-  "ok": 40001,
+  "ok": 40000,
   "failed": 0,
   "dropped": 0,
-  "p99_ms": 9.52,
+  "p99_ms": 7.65,
   "k6_s": 41,
-  "goodput": 1000.025,
-  "ingest_accepted_per_s": 999.9761904761905,
-  "server_p99_ms": 9.892942610212422,
-  "inflight_max": 6.0,
-  "stored_per_s": 1003.8571428571428,
+  "goodput": 1000.0,
+  "ingest_accepted_per_s": 999.9404715133169,
+  "server_p99_ms": 9.880286629764004,
+  "inflight_max": 7.0,
+  "stored_per_s": 1002.678380115706,
   "cpu": {
-   "nginx": 0.07,
-   "ingest": 0.44,
-   "worker": 0.5,
+   "nginx": 0.06,
+   "ingest": 0.43,
+   "worker": 0.51,
    "postgres": 0.19,
    "redpanda": 0.16,
    "k6": 0.15
@@ -27,27 +27,27 @@
    "redpanda": 0.0,
    "k6": 0.0
   },
-  "ingest_busy_after_s": 1
+  "ingest_busy_after_s": 2
  },
  {
   "rate": 2000,
-  "ok": 79998,
+  "ok": 79999,
   "failed": 0,
   "dropped": 0,
-  "p99_ms": 149.37,
+  "p99_ms": 8.71,
   "k6_s": 41,
-  "goodput": 1999.95,
-  "ingest_accepted_per_s": 1999.809522533968,
-  "server_p99_ms": 106.05760872971392,
-  "inflight_max": 14.0,
-  "stored_per_s": 2001.4642857142856,
+  "goodput": 1999.975,
+  "ingest_accepted_per_s": 1999.9404838429907,
+  "server_p99_ms": 9.900925709056194,
+  "inflight_max": 13.0,
+  "stored_per_s": 2016.3565586943323,
   "cpu": {
-   "nginx": 0.18,
-   "ingest": 0.91,
-   "worker": 0.92,
-   "postgres": 0.39,
-   "redpanda": 0.27,
-   "k6": 0.37
+   "nginx": 0.14,
+   "ingest": 0.72,
+   "worker": 0.79,
+   "postgres": 0.31,
+   "redpanda": 0.23,
+   "k6": 0.29
   },
   "throttled": {
    "nginx": 0.0,
@@ -57,27 +57,27 @@
    "redpanda": 0.0,
    "k6": 0.0
   },
-  "ingest_busy_after_s": 1
+  "ingest_busy_after_s": 2
  },
  {
   "rate": 3000,
-  "ok": 119999,
+  "ok": 119998,
   "failed": 0,
   "dropped": 0,
-  "p99_ms": 11.52,
+  "p99_ms": 10.54,
   "k6_s": 41,
-  "goodput": 2999.975,
-  "ingest_accepted_per_s": 2999.607155611607,
-  "server_p99_ms": 9.977795111513569,
-  "inflight_max": 22.0,
-  "stored_per_s": 2978.2864897682225,
+  "goodput": 2999.95,
+  "ingest_accepted_per_s": 2999.9642767857595,
+  "server_p99_ms": 9.964714128686984,
+  "inflight_max": 20.0,
+  "stored_per_s": 2983.3571428571427,
   "cpu": {
-   "nginx": 0.22,
-   "ingest": 1.04,
-   "worker": 0.99,
-   "postgres": 0.41,
-   "redpanda": 0.27,
-   "k6": 0.45
+   "nginx": 0.21,
+   "ingest": 1.02,
+   "worker": 1.06,
+   "postgres": 0.43,
+   "redpanda": 0.3,
+   "k6": 0.44
   },
   "throttled": {
    "nginx": 0.0,
@@ -91,23 +91,53 @@
  },
  {
   "rate": 4000,
-  "ok": 160000,
+  "ok": 159999,
   "failed": 0,
   "dropped": 0,
-  "p99_ms": 18.44,
+  "p99_ms": 18.23,
   "k6_s": 41,
-  "goodput": 4000.0,
-  "ingest_accepted_per_s": 3999.4524030602524,
-  "server_p99_ms": 19.25448831516503,
+  "goodput": 3999.975,
+  "ingest_accepted_per_s": 4000.4166687924408,
+  "server_p99_ms": 20.64429856220688,
   "inflight_max": 42.0,
-  "stored_per_s": 3985.5362308488984,
+  "stored_per_s": 4053.928571428571,
   "cpu": {
    "nginx": 0.29,
    "ingest": 1.3,
-   "worker": 1.2,
-   "postgres": 0.51,
-   "redpanda": 0.32,
-   "k6": 0.58
+   "worker": 1.28,
+   "postgres": 0.52,
+   "redpanda": 0.36,
+   "k6": 0.6
+  },
+  "throttled": {
+   "nginx": 0.0,
+   "ingest": 0.0,
+   "worker": 0.0,
+   "postgres": 0.0,
+   "redpanda": 0.0,
+   "k6": 0.0
+  },
+  "ingest_busy_after_s": 2
+ },
+ {
+  "rate": 5000,
+  "ok": 200001,
+  "failed": 0,
+  "dropped": 0,
+  "p99_ms": 41.02,
+  "k6_s": 41,
+  "goodput": 5000.025,
+  "ingest_accepted_per_s": 4999.035714285714,
+  "server_p99_ms": 43.85251637879695,
+  "inflight_max": 114.0,
+  "stored_per_s": 4955.819850708955,
+  "cpu": {
+   "nginx": 0.35,
+   "ingest": 1.6,
+   "worker": 1.37,
+   "postgres": 0.58,
+   "redpanda": 0.4,
+   "k6": 0.75
   },
   "throttled": {
    "nginx": 0.0,
@@ -120,54 +150,24 @@
   "ingest_busy_after_s": 1
  },
  {
-  "rate": 5000,
-  "ok": 199999,
-  "failed": 0,
-  "dropped": 0,
-  "p99_ms": 31.89,
-  "k6_s": 41,
-  "goodput": 4999.975,
-  "ingest_accepted_per_s": 4999.440488094813,
-  "server_p99_ms": 24.4135868823628,
-  "inflight_max": 61.0,
-  "stored_per_s": 5036.605835505875,
-  "cpu": {
-   "nginx": 0.35,
-   "ingest": 1.59,
-   "worker": 1.27,
-   "postgres": 0.56,
-   "redpanda": 0.35,
-   "k6": 0.72
-  },
-  "throttled": {
-   "nginx": 0.0,
-   "ingest": 0.0,
-   "worker": 0.0,
-   "postgres": 0.0,
-   "redpanda": 0.0,
-   "k6": 0.0
-  },
-  "ingest_busy_after_s": 2
- },
- {
   "rate": 6000,
-  "ok": 240007,
+  "ok": 240004,
   "failed": 0,
   "dropped": 0,
-  "p99_ms": 48.56,
+  "p99_ms": 101.64,
   "k6_s": 41,
-  "goodput": 6000.175,
-  "ingest_accepted_per_s": 6000.714320153198,
-  "server_p99_ms": 46.520652817992556,
-  "inflight_max": 114.0,
-  "stored_per_s": 6057.892857142857,
+  "goodput": 6000.1,
+  "ingest_accepted_per_s": 5999.357117343294,
+  "server_p99_ms": 49.66444167895175,
+  "inflight_max": 168.0,
+  "stored_per_s": 6021.570658190779,
   "cpu": {
-   "nginx": 0.4,
-   "ingest": 1.8,
-   "worker": 1.21,
+   "nginx": 0.38,
+   "ingest": 1.79,
+   "worker": 1.24,
    "postgres": 0.55,
-   "redpanda": 0.34,
-   "k6": 0.86
+   "redpanda": 0.37,
+   "k6": 0.85
   },
   "throttled": {
    "nginx": 0.0,
@@ -177,65 +177,65 @@
    "redpanda": 0.0,
    "k6": 0.0
   },
-  "ingest_busy_after_s": 2
+  "ingest_busy_after_s": 1
  },
  {
   "rate": 7000,
-  "ok": 275961,
+  "ok": 280001,
   "failed": 0,
-  "dropped": 4041,
-  "p99_ms": 313.4,
+  "dropped": 0,
+  "p99_ms": 170.43,
   "k6_s": 41,
-  "goodput": 6899.025,
-  "ingest_accepted_per_s": 6856.836744350967,
-  "server_p99_ms": 239.62428221341986,
-  "inflight_max": 388.0,
-  "stored_per_s": 6811.442039854294,
+  "goodput": 7000.025,
+  "ingest_accepted_per_s": 7001.250025086598,
+  "server_p99_ms": 229.229668264216,
+  "inflight_max": 472.0,
+  "stored_per_s": 7129.285714285714,
   "cpu": {
-   "nginx": 0.45,
-   "ingest": 1.96,
-   "worker": 0.93,
-   "postgres": 0.47,
-   "redpanda": 0.27,
-   "k6": 0.99
-  },
-  "throttled": {
-   "nginx": 0.06,
-   "ingest": 0.03,
-   "worker": 0.01,
-   "postgres": 0.0,
-   "redpanda": 0.0,
-   "k6": 0.01
-  },
-  "ingest_busy_after_s": 2
- },
- {
-  "rate": 8000,
-  "ok": 318438,
-  "failed": 152,
-  "dropped": 1409,
-  "p99_ms": 365.25,
-  "k6_s": 42,
-  "goodput": 7960.95,
-  "ingest_accepted_per_s": 7936.441422112808,
-  "server_p99_ms": 378.13816748973557,
-  "inflight_max": 1600.0,
-  "stored_per_s": 7714.331631013179,
-  "cpu": {
-   "nginx": 0.52,
-   "ingest": 1.92,
-   "worker": 0.79,
-   "postgres": 0.44,
-   "redpanda": 0.27,
-   "k6": 1.17
+   "nginx": 0.43,
+   "ingest": 2.0,
+   "worker": 0.98,
+   "postgres": 0.46,
+   "redpanda": 0.3,
+   "k6": 0.98
   },
   "throttled": {
    "nginx": 0.0,
-   "ingest": 0.07,
+   "ingest": 0.0,
    "worker": 0.0,
    "postgres": 0.0,
    "redpanda": 0.0,
-   "k6": 0.13
+   "k6": 0.02
+  },
+  "ingest_busy_after_s": 1
+ },
+ {
+  "rate": 8000,
+  "ok": 288839,
+  "failed": 23672,
+  "dropped": 7492,
+  "p99_ms": 2000.0,
+  "k6_s": 42,
+  "goodput": 7220.975,
+  "ingest_accepted_per_s": 7193.3331161472115,
+  "server_p99_ms": 478.59894294496934,
+  "inflight_max": 1264.0,
+  "stored_per_s": 7159.802836018144,
+  "cpu": {
+   "nginx": 0.52,
+   "ingest": 2.13,
+   "worker": 0.74,
+   "postgres": 0.38,
+   "redpanda": 0.23,
+   "k6": 1.22
+  },
+  "throttled": {
+   "nginx": 0.0,
+   "ingest": 0.08,
+   "worker": 0.0,
+   "postgres": 0.0,
+   "redpanda": 0.0,
+   "k6": 0.16
   },
   "ingest_busy_after_s": 1
  }
