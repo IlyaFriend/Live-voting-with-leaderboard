@@ -25,6 +25,7 @@ Requirements on the host: Docker, Python 3, Pillow and matplotlib (only for imag
 | [07 failures, counting side](07-failures/) | B | `python3 scenarios/07-failures/run_b.py` |
 | [09 write path, L3](09-write-path-lsm/) | B (part 1), A (part 2) | `python3 scenarios/09-write-path-lsm/run.py`; `docker compose --profile bench run --rm bench-lsm` |
 | [lag grid](lag-grid/) | B | `python3 scenarios/lag-grid/run.py` |
+| [ceiling](ceiling/) | A + B | `python3 scenarios/ceiling/run.py` |
 
 Notes:
 - `s.reset()` empties `votes`, `counters`, Redis and `data/acks/` after the queue drains, so runs don't affect each other.
@@ -34,10 +35,13 @@ Notes:
   From scratch: `docker compose down -v`, then delete `data/acks/`.
 - `docker kill` and `docker compose kill` bypass the restart policy, so a killed container stays down until
   `docker compose start <service>`. Failure scenarios rely on this to decide when a service comes back.
-- Until ingest exists, votes come from `services/worker/dev_produce.py`, which writes Zipf votes with duplicates to
-  Kafka, the ack log and `stats:acked_total` the way ingest will:
+- B's scenarios (01, 02, 03, 07, lag grid) produce votes with `services/worker/dev_produce.py`, which writes Zipf
+  votes with duplicates straight to Kafka, the ack log and `stats:acked_total`, the way ingest does:
   `docker compose run --rm -v ./data/acks:/acks worker python dev_produce.py --votes 200000 --rate 5000 --dup 0.1`.
-  Once ingest is ready, `s.produce` can be swapped for k6 voters to include the HTTP path.
+  This is on purpose. Those scenarios test the counting and reading side, and ingest tops out at about 6,000
+  votes/s on the demo laptop ([ceiling](ceiling/)), below the 8,000 votes/s and more that the lag grid and #3 need; going
+  around it keeps the HTTP path from being the limit. The [ceiling](ceiling/) run sends k6 votes through the
+  whole system, and the invariants hold there too.
 
 ## `README.md` template
 

@@ -50,5 +50,5 @@ The workers slowed down but kept going (lag up to 5 s) because they write in bat
 About a minute into the bad phase Postgres CPU drops twice, for about 30 s in all, while reads keep timing out: the
 aggregator reached its 256 MiB memory limit with thousands of requests pending, and in that window it sent
 fewer queries. It did not restart; the explanation comes from its memory and CPU panels and was not measured
-directly. With ingest in place the same run will also show that accepting votes is unaffected, because the
-queue sits between ingest and Postgres.
+directly. Votes in this run go straight to Kafka, so it does not show ingest; with the queue between ingest
+and Postgres, accepting votes should not depend on the read side, but that was not measured here.

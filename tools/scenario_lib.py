@@ -57,8 +57,10 @@ def psql_script(sql):
     return [line for line in out.stdout.splitlines() if line]
 
 
-def prom(query):
-    url = f"{PROMETHEUS}/api/v1/query?" + urllib.parse.urlencode({"query": query})
+def prom(query, at=None):
+    """Instant query, now or at the Unix time `at`."""
+    params = {"query": query, **({"time": f"{at:.3f}"} if at else {})}
+    url = f"{PROMETHEUS}/api/v1/query?" + urllib.parse.urlencode(params)
     with urllib.request.urlopen(url, timeout=10) as r:
         result = json.load(r)["data"]["result"]
     return float(result[0]["value"][1]) if result else None
