@@ -1,0 +1,4 @@
+acked users: 47912, rows in votes: 47912, sum of counters: 47912
+✅ nothing lost: 0 acked users missing from votes
+✅ nothing double-counted: counters - votes = 0
+✅ final result equals GROUP BY over votes

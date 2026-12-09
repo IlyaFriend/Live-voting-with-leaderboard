@@ -1,0 +1,4 @@
+acked users: 47922, rows in votes: 47922, sum of counters: 59999
+✅ nothing lost: 0 acked users missing from votes
+❌ nothing double-counted: counters - votes = 12077, per contestant: {1: 7518, 2: 1954, 3: 800, 4: 428, 5: 323, 6: 199, 7: 155, 8: 102, 9: 100, 10: 82, 11: 66, 12: 49, 13: 46, 14: 36, 15: 31, 16: 27, 17: 20, 18: 23, 19: 16, 20: 15, 21: 19, 22: 11, 23: 19, 24: 9, 25: 18, 26: 11}
+✅ final result equals GROUP BY over votes

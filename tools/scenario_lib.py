@@ -9,6 +9,7 @@ import subprocess
 import sys
 import time
 import urllib.parse
+import urllib.error
 import urllib.request
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -110,6 +111,22 @@ def produce(votes, rate, dup=0.0, background=False, **env):
         return Background(cmd, name, cwd=ROOT, env={**os.environ, **env},
                           stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
     subprocess.run(cmd, cwd=ROOT, env={**os.environ, **env}, check=True, capture_output=True)
+
+
+def wait_final(timeout=30):
+    """After recreating the aggregator nginx may still send the first requests to the old container (502):
+    wait until /results/final answers, so check_invariants compares the final result too."""
+    deadline = time.time() + timeout
+    while time.time() < deadline:
+        try:
+            urllib.request.urlopen(f"{API}/results/final", timeout=2)
+            return
+        except urllib.error.HTTPError as e:
+            if e.code not in (502, 503, 504):
+                return
+        except OSError:
+            pass
+        time.sleep(1)
 
 
 def voters(rate, profile="steady", duration_s=None, log_path=None, **opts):

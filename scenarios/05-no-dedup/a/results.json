@@ -1,0 +1,11 @@
+{
+ "run": "a",
+ "flags": "defaults",
+ "requests": 59939,
+ "kafka_messages": 48032,
+ "rows_in_votes": 48032,
+ "sum_of_counters": 48032,
+ "answered_409": 12105,
+ "counted_twice": 0,
+ "checker_passed": true
+}

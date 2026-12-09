@@ -1,0 +1,14 @@
+{
+ "run": "c",
+ "flags": {
+  "DEDUP": "off",
+  "IDEMPOTENT": "false"
+ },
+ "requests": 59999,
+ "kafka_messages": 59999,
+ "rows_in_votes": 47922,
+ "sum_of_counters": 59999,
+ "answered_409": 0,
+ "counted_twice": 12077,
+ "checker_passed": false
+}

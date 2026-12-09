@@ -1,0 +1,19 @@
+{
+ "key": "user_id",
+ "messages": 177812,
+ "share_per_partition": {
+  "0": 0.125,
+  "1": 0.126,
+  "2": 0.125,
+  "3": 0.124,
+  "4": 0.125,
+  "5": 0.126,
+  "6": 0.125,
+  "7": 0.124
+ },
+ "max_backlog_votes": 1280,
+ "leaderboard_lag_max_s": 11.6,
+ "counted_per_s": 1472,
+ "seconds_to_drain_after_load": 3,
+ "checker_passed": true
+}

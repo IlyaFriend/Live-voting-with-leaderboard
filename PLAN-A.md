@@ -75,11 +75,13 @@ Order follows the priorities: P0 (working system) → P1 (slides) → P2 (report
 
 ### 7. Scenario #5 no dedup — `scenario/05-no-dedup`
 
-- [ ] `DEDUP=off` with `DUP_SHARE>0`: final still exact (PK). Then also B's `IDEMPOTENT=false`: final > unique users.
+- [x] `DEDUP=off` with `DUP_SHARE>0`: final still exact (PK). Then also B's `IDEMPOTENT=false`: counters > unique
+      users (the final from `votes` stays exact). `scenarios/05-no-dedup/`.
 
 ### 8. Scenario #8 hot partition — `scenario/08-hot-partition`
 
-- [ ] `KAFKA_KEY=contestant_id`: per-partition `kafka_consumer_lag` (B's metric) shows one partition behind.
+- [x] `KAFKA_KEY=contestant_id`: per-partition `kafka_consumer_lag` (B's metric) shows one partition behind.
+      `scenarios/08-hot-partition/`.
 
 ### 9. Kill one ingest replica — part of `scenario/07-failures-a`
 
