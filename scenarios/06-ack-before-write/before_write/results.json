@@ -1,0 +1,7 @@
+{
+ "mode": "before_write",
+ "acked": 74954,
+ "acked_but_lost": 322,
+ "votes_given_up": 0,
+ "checker_passed": false
+}
