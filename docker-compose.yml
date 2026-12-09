@@ -22,7 +22,9 @@ services:
   ingest:
     <<: *app
     build: { context: ./services, args: { SERVICE: ingest } }
-    command: uvicorn main:app --host 0.0.0.0 --port 8000 --no-access-log
+    # Keep idle connections longer than nginx does (60 s): with uvicorn's default 5 s, nginx reuses a connection
+    # uvicorn has just closed, gets a reset, marks the replica failed for 10 s, and with all three marked returns 502.
+    command: uvicorn main:app --host 0.0.0.0 --port 8000 --no-access-log --timeout-keep-alive 75
     environment:
       <<: *app-env
       WRITE_MODE: ${WRITE_MODE:-queue}
@@ -30,6 +32,8 @@ services:
       DEDUP: ${DEDUP:-redis}
       KAFKA_KEY: ${KAFKA_KEY:-user_id}
       MAX_INFLIGHT: ${MAX_INFLIGHT:-0}
+      PG_POOL_SIZE: ${PG_POOL_SIZE:-10}     # WRITE_MODE=sync_db only
+      DB_DELAY_MS: ${DB_DELAY_MS:-0}       # WRITE_MODE=sync_db only, simulated commit latency
       VOTING_OPEN: ${VOTING_OPEN:-true}
     volumes: ["./data/acks:/acks"]
     deploy: { replicas: 3 }
@@ -57,7 +61,7 @@ services:
   aggregator:
     <<: *app
     build: { context: ./services, args: { SERVICE: aggregator } }
-    command: uvicorn main:app --host 0.0.0.0 --port 8000 --no-access-log
+    command: uvicorn main:app --host 0.0.0.0 --port 8000 --no-access-log --timeout-keep-alive 75   # see ingest
     environment:
       <<: *app-env
       LEADERBOARD_MODE: ${LEADERBOARD_MODE:-snapshot}
@@ -129,7 +133,7 @@ services:
     volumes:
       - ./infra/grafana/provisioning:/etc/grafana/provisioning:ro
       - ./infra/grafana/dashboards:/var/lib/grafana/dashboards:ro
-    ports: ["3000:3000"]
+    ports: ["${GRAFANA_PORT:-3000}:3000"]
     cpus: 0.5
 
   renderer:   # PNGs of dashboard panels for the report: tools/render.py
@@ -178,7 +182,13 @@ services:
       K6_PROMETHEUS_RW_SERVER_URL: http://prometheus:9090/api/v1/write
       K6_PROMETHEUS_RW_TREND_STATS: p(50),p(99)
       K6_OUT: experimental-prometheus-rw   # env, so `docker compose run k6 run ...` keeps it
+      K6_PROMETHEUS_RW_PUSH_INTERVAL: 2s   # default 5s leaves gaps in rate(...[10s])
     entrypoint: ["k6"]
     command: ["run", "/load/vote.js"]
+    # Every client timeout closes a connection, which then sits in TIME_WAIT for 60 s. At ~1,000 timeouts/s the
+    # default ~28k local ports run out in about half a minute and k6 burns its CPU retrying connect() (scenario 04).
+    sysctls:
+      net.ipv4.ip_local_port_range: "1024 65535"
+      net.ipv4.tcp_tw_reuse: 1
     volumes: ["./load:/load:ro", "./scenarios:/scenarios:ro"]
     cpus: 3
