@@ -23,7 +23,7 @@ Requirements on the host: Docker, Python 3, Pillow and matplotlib (only for imag
 | [02 TTL cache stampede](02-ttl-cache-stampede/) | B | `python3 scenarios/02-ttl-cache-stampede/run.py` |
 | [03 hot counter](03-hot-counter/) | B | `python3 scenarios/03-hot-counter/run.py` |
 | [07 failures, counting side](07-failures/) | B | `python3 scenarios/07-failures/run_b.py` |
-| [09 write path, L3](09-write-path-lsm/) | B | `python3 scenarios/09-write-path-lsm/run.py` |
+| [09 write path, L3](09-write-path-lsm/) | B (part 1), A (part 2) | `python3 scenarios/09-write-path-lsm/run.py`; `docker compose --profile bench run --rm bench-lsm` |
 | [lag grid](lag-grid/) | B | `python3 scenarios/lag-grid/run.py` |
 
 Notes:

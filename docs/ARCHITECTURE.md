@@ -50,7 +50,9 @@ arrive in random order, so each insert touches a random leaf page of that index.
 while the index fits in memory, and eight times slower at 10M rows once the index outgrows `shared_buffers` (from about 6.75M
 rows here), which a 5 to 10M-vote show reaches.
 
-An LSM store (Cassandra, ScyllaDB) would keep the write rate flat, but it gives up the single transaction
+Part 2 of the same scenario sends the vote stream to RocksDB, an LSM store: it writes 6.6 times fewer bytes to
+disk, but the "first write wins" check makes every insert a read first, and by 5M rows its insert rate falls
+to Postgres' level (about 40,000 rows/s). An LSM store (Cassandra, ScyllaDB) also gives up the single transaction
 "store the vote if new and increment its counter" that makes our counting exactly-once. We keep Postgres for
 the prototype and note the switch point in the results.
 
