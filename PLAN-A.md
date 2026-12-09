@@ -51,13 +51,13 @@ Order follows the priorities: P0 (working system) → P1 (slides) → P2 (report
 - [x] `WRITE_MODE=sync_db`: asyncpg pool (small, e.g. 10), one transaction `INSERT votes … ON CONFLICT DO NOTHING`
       + counter shard upsert, then 202. No Kafka.
 - [x] `MAX_INFLIGHT=N`: counter of in-flight requests; over the limit → 429 + `Retry-After: 1`.
-- [ ] Three runs with `PROFILE=spike`:
+- [x] Three runs with `PROFILE=spike`:
       (a) `sync_db` + `RETRY=immediate` + short `TIMEOUT_MS` → system does not recover after the spike;
       (b) `sync_db` + `MAX_INFLIGHT` + `RETRY=backoff` → recovers;
       (c) default `queue` → absorbs the spike.
-- [ ] Chart: offered load vs actual requests vs goodput. If (a) recovers anyway, shorten `TIMEOUT_MS` or the
+- [x] Chart: offered load vs actual requests vs goodput. If (a) recovers anyway, shorten `TIMEOUT_MS` or the
       pool size until it doesn't, and write down why.
-- [ ] `scenarios/04-retry-storm/run.sh` + `README.md` from the template, recording.
+- [x] `scenarios/04-retry-storm/run.py` + `README.md`, recordings.
 
 ### 5. Own failures (part of #7) — branch `scenario/07-failures-a`
 
