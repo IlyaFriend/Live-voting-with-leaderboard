@@ -33,7 +33,7 @@
     {
       "id": 1,
       "type": "timeseries",
-      "title": "Votes/s: offered vs actual requests vs accepted vs counted",
+      "title": "Votes/s: offered vs actual requests vs accepted vs confirmed vs counted",
       "datasource": {
         "type": "prometheus",
         "uid": "prom"
@@ -65,8 +65,8 @@
       },
       "targets": [
         {
-          "expr": "sum(rate(k6_votes_offered_total[10s]))",
-          "legendFormat": "offered (users)",
+          "expr": "sum(rate(k6_votes_offered_total[10s])) + (sum(rate(k6_dropped_iterations_total{scenario=\"voters\"}[10s])) or vector(0))",
+          "legendFormat": "offered (users, incl. dropped by k6)",
           "refId": "A"
         },
         {
@@ -76,8 +76,13 @@
         },
         {
           "expr": "sum(rate(votes_received_total{result=\"accepted\"}[10s]))",
-          "legendFormat": "accepted (goodput)",
+          "legendFormat": "accepted by ingest",
           "refId": "C"
+        },
+        {
+          "expr": "sum(rate(k6_votes_ok_total[10s]))",
+          "legendFormat": "confirmed to users (goodput)",
+          "refId": "E"
         },
         {
           "expr": "sum(rate(votes_counted_total[10s]))",

@@ -1,0 +1,25 @@
+{
+ "run": "b",
+ "label": "load shedding (MAX_INFLIGHT=8) + backoff with jitter",
+ "flags": {
+  "WRITE_MODE": "sync_db",
+  "PG_POOL_SIZE": 4,
+  "DB_DELAY_MS": 12,
+  "MAX_INFLIGHT": 8
+ },
+ "client": {
+  "RETRY": "backoff"
+ },
+ "base": 400,
+ "goodput_before_spike": 424,
+ "goodput_during_spike": 883,
+ "goodput_last_60s": 389,
+ "requests_last_60s": 389,
+ "accepted_by_ingest_last_60s": 385,
+ "votes_offered": 125240,
+ "votes_ok": 124681,
+ "votes_failed": 559,
+ "dropped_iterations": 8355,
+ "http_reqs": 148804,
+ "client_p99": "28.03ms"
+}

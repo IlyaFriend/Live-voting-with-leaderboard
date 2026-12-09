@@ -1,0 +1,36 @@
+{
+ "rate": 1000,
+ "duration_s": 240,
+ "client": {
+  "RETRY": "backoff",
+  "MAX_ATTEMPTS": 10,
+  "TIMEOUT_MS": 2000,
+  "MAX_VUS": 3000,
+  "DUP_SHARE": 0.05
+ },
+ "confirmed_per_s_normal": 989,
+ "redis": {
+  "confirmed_per_s": 986,
+  "redis_errors_in_ingest": 1010,
+  "duplicates_caught_by_ingest_per_s": 0,
+  "duplicates_caught_by_ingest_per_s_normal": 49
+ },
+ "kafka": {
+  "confirmed_per_s": 0,
+  "ingest_503_total": 25812,
+  "accepted_while_down": 0,
+  "seconds_to_recover_after_start": 24
+ },
+ "ingest_replica": {
+  "confirmed_per_s_after_kill": 758,
+  "failed_requests_10s_after_kill": 0
+ },
+ "votes_offered": 199218,
+ "votes_confirmed": 198981,
+ "votes_given_up": 237,
+ "dropped_iterations": 40782,
+ "kafka_messages": 195496,
+ "stored_votes": 189356,
+ "stored_votes_from_before_this_run": 0,
+ "messages_not_stored": 6140
+}

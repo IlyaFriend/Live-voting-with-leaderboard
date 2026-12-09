@@ -19,9 +19,9 @@ at the moment the flag flips, the numbers, and the output of the invariant check
 | 1 | `count(*) GROUP BY` on every leaderboard request | Postgres at its CPU limit, almost every read times out, lag grows to 5 s (workers write in batches, so they degrade slowly). Recovers about 11 s after switching back. Done: [01-count-star](../scenarios/01-count-star/) | B | P1 | slides |
 | 2 | "Fix" #1 with a TTL cache | Viewers mostly get cached answers, but every miss runs its own count(*): queued misses keep Postgres at its CPU limit in 14 to 26 s waves and 1.7% of reads time out. Done: [02-ttl-cache-stampede](../scenarios/02-ttl-cache-stampede/) | B | P2 | report |
 | 3 | One counter per contestant | One row costs ~20% (4.9k vs 6.1k votes/s; 1.8x on battery, where commits are slower), 4+ shards hit the one-vote-at-a-time limit, batching reaches 143k. Done: [03-hot-counter](../scenarios/03-hot-counter/) | B | P1 | slides |
-| 4 | Sync DB write + client retries without backoff | Metastable failure: after a 30 s ×3 spike, offered load is back to 60% but the system stays dead. Three runs: (a) naive; (b) load shedding + backoff with jitter, recovers; (c) our queue, absorbs the spike | A | P1 | slides |
+| 4 | Sync DB write + client retries without backoff | Metastable failure: after a 30 s ×3 spike users are back to 400 votes/s, but retries keep ~1,600 requests/s coming and almost nothing is confirmed for 102 s. (b) load shedding + backoff: 883 votes/s confirmed during the spike, normal 2 s after it; (c) the queue: all 1,200 votes/s confirmed, p99 12 ms. The sync path gets a simulated 12 ms commit. Done: [04-retry-storm](../scenarios/04-retry-storm/) | A | P1 | slides |
 | 5 | No dedup: `DEDUP=off` + `IDEMPOTENT=false` (worker) | Final result > number of unique users. With only `DEDUP=off` the PK still drops the duplicates, which is the defence-in-depth argument | A (+ worker flag from B) | P2 | report |
-| 6 | Ack before the Kafka write + kill ingest | Acked votes disappear, final < acked | A | P2 | report |
+| 6 | Ack before the Kafka write + kill ingest | Acked votes disappear: a replica killed during a 1 s broker pause loses about 320 acked votes, while users see faster answers than with ack after write. The real design loses 0. Done: [06-ack-before-write](../scenarios/06-ack-before-write/) | A | P2 | report |
 | 7 | Failures (see matrix) | | A + B | P1/P2 | slides + report |
 | 8 | Kafka key = `contestant_id` | ~60% of traffic in one partition, one consumer busy, the rest idle, lag grows on that partition | A | P2 | report |
 | 9 | B-tree store for a write-heavy vote log (L3) | Part 1 (B): random `user_id` keys insert 2.3× slower than sequential ones, 8× at 10M rows once the index outgrows memory. Part 2 (A): the same vote stream into RocksDB (LSM) writes 6.6× fewer bytes, but with the "first write wins" check its insert rate also falls to Postgres' level by 5M rows. Done: [09-write-path-lsm](../scenarios/09-write-path-lsm/) | A + B | P2 | report |
@@ -38,10 +38,10 @@ Reading profile (for #1): viewers watch the leaderboard in the app, e.g. 50k vie
 | counter-worker mid-batch | Redelivery, the `ON CONFLICT` drops repeats, no double count. Done: [07](../scenarios/07-failures/) | Exactly-once | B | P1 |
 | aggregator | `GET /leaderboard` times out, then returns 502, for about 20 s, and its metrics have a gap while it's down; ingest and counting go on. After restart the snapshot is rebuilt from `counters` within one interval. Done: [07](../scenarios/07-failures/) | Decoupling, stateless read side | B | P1 |
 | Postgres for 30 s | Votes pile up in Kafka (about 95k), viewers get the last snapshot, workers retry and catch up. Done: [07](../scenarios/07-failures/) | Queue as a buffer | B | P2 |
-| Redis | Duplicates reach Kafka, the PK drops them, final is exact | Defence in depth | A | P1 |
-| one ingest replica | nginx routes around it, short burst of errors | Horizontal scaling | A | P2 |
-| ingest with `ACK_MODE=before_write` | Acked votes lost (❌ expected) | Why ack after write | A | P2 |
-| Kafka | Ingest returns 503 and never acks; one broker is a SPOF (production needs replication, L5) | The client sees the outage and retries; no vote is acked and then lost | A | P1 |
+| Redis | Users notice nothing, ingest fails open, repeats reach Kafka and the PK drops them, final is exact. Done: [07](../scenarios/07-failures/) | Defence in depth | A | P1 |
+| one ingest replica | Only the requests in flight fail; clients retry on the other two. Done: [07](../scenarios/07-failures/) | Horizontal scaling | A | P2 |
+| ingest with `ACK_MODE=before_write` | Acked votes lost (❌ expected). Done: [06](../scenarios/06-ack-before-write/) | Why ack after write | A | P2 |
+| Kafka | Ingest returns 503 and never acks (0 accepted in 30 s), back to 90% within 24 s; one broker is a SPOF (production needs replication, L5). Done: [07](../scenarios/07-failures/) | The client sees the outage and retries; no vote is acked and then lost | A | P1 |
 
 After every run `tools/check_invariants.py` checks:
 1. every acked user is in `votes`: nothing lost. This is a subset check, because a vote can reach Kafka and

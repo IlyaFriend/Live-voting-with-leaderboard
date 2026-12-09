@@ -1,0 +1,24 @@
+{
+ "run": "a",
+ "label": "naive: sync DB write, immediate retries",
+ "flags": {
+  "WRITE_MODE": "sync_db",
+  "PG_POOL_SIZE": 4,
+  "DB_DELAY_MS": 12
+ },
+ "client": {
+  "RETRY": "immediate"
+ },
+ "base": 400,
+ "goodput_before_spike": 424,
+ "goodput_during_spike": 34,
+ "goodput_last_60s": 389,
+ "requests_last_60s": 389,
+ "accepted_by_ingest_last_60s": 385,
+ "votes_offered": 95234,
+ "votes_ok": 65331,
+ "votes_failed": 29903,
+ "dropped_iterations": 38363,
+ "http_reqs": 266299,
+ "client_p99": "504.36ms"
+}

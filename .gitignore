@@ -2,3 +2,4 @@ data/
 __pycache__/
 *.mov
 .DS_Store
+.env

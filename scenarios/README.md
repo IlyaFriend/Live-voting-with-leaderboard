@@ -22,6 +22,9 @@ Requirements on the host: Docker, Python 3, Pillow and matplotlib (only for imag
 | [01 count(*) per request](01-count-star/) | B | `python3 scenarios/01-count-star/run.py` |
 | [02 TTL cache stampede](02-ttl-cache-stampede/) | B | `python3 scenarios/02-ttl-cache-stampede/run.py` |
 | [03 hot counter](03-hot-counter/) | B | `python3 scenarios/03-hot-counter/run.py` |
+| [04 retry storm](04-retry-storm/) | A | `python3 scenarios/04-retry-storm/run.py` |
+| [06 ack before write](06-ack-before-write/) | A | `python3 scenarios/06-ack-before-write/run.py` |
+| [07 failures, ingest side](07-failures/) | A | `python3 scenarios/07-failures/run_a.py` |
 | [07 failures, counting side](07-failures/) | B | `python3 scenarios/07-failures/run_b.py` |
 | [09 write path, L3](09-write-path-lsm/) | B (part 1), A (part 2) | `python3 scenarios/09-write-path-lsm/run.py`; `docker compose --profile bench run --rm bench-lsm` |
 | [lag grid](lag-grid/) | B | `python3 scenarios/lag-grid/run.py` |

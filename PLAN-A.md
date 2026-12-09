@@ -51,26 +51,27 @@ Order follows the priorities: P0 (working system) → P1 (slides) → P2 (report
 - [x] `WRITE_MODE=sync_db`: asyncpg pool (small, e.g. 10), one transaction `INSERT votes … ON CONFLICT DO NOTHING`
       + counter shard upsert, then 202. No Kafka.
 - [x] `MAX_INFLIGHT=N`: counter of in-flight requests; over the limit → 429 + `Retry-After: 1`.
-- [ ] Three runs with `PROFILE=spike`:
+- [x] Three runs with `PROFILE=spike`:
       (a) `sync_db` + `RETRY=immediate` + short `TIMEOUT_MS` → system does not recover after the spike;
       (b) `sync_db` + `MAX_INFLIGHT` + `RETRY=backoff` → recovers;
       (c) default `queue` → absorbs the spike.
-- [ ] Chart: offered load vs actual requests vs goodput. If (a) recovers anyway, shorten `TIMEOUT_MS` or the
+- [x] Chart: offered load vs actual requests vs goodput. If (a) recovers anyway, shorten `TIMEOUT_MS` or the
       pool size until it doesn't, and write down why.
-- [ ] `scenarios/04-retry-storm/run.sh` + `README.md` from the template, recording.
+- [x] `scenarios/04-retry-storm/run.py` + `README.md`, recordings.
 
 ### 5. Own failures (part of #7) — branch `scenario/07-failures-a`
 
 - [x] Kill Redis during a steady run: ingest keeps returning 202, duplicates reach Kafka, final count exact.
 - [x] Stop Redpanda for 30 s: ingest returns 503, k6 retries, nothing acked is lost; recovery after restart.
-- [ ] Scripts, annotations, invariant output, recordings.
+- [x] Scripts, annotations, invariant output, recordings: `scenarios/07-failures/run_a.py`, README section A.
 
 ## P2. Report
 
 ### 6. Scenario #6 ack before write — `scenario/06-ack-before-write`
 
 - [x] `ACK_MODE=before_write`: return 202, produce in a background task.
-- [ ] `docker kill` one ingest replica mid-run → checker shows acked users missing from `votes` (❌ expected).
+- [x] `docker kill` one ingest replica mid-run → checker shows acked users missing from `votes` (❌ expected):
+      `scenarios/06-ack-before-write/`.
 
 ### 7. Scenario #5 no dedup — `scenario/05-no-dedup`
 
@@ -82,8 +83,8 @@ Order follows the priorities: P0 (working system) → P1 (slides) → P2 (report
 
 ### 9. Kill one ingest replica — part of `scenario/07-failures-a`
 
-- [ ] Short burst of errors, nginx routes to the other two. If errors last long, add
-      `proxy_next_upstream error timeout` in `nginx.conf`.
+- [x] Short burst of errors, nginx routes to the other two. Only the requests in flight fail; no
+      `proxy_next_upstream` change needed.
 
 ### 10. Scenario #9 B-tree vs LSM (L3) — `scenario/09-btree-vs-lsm`
 

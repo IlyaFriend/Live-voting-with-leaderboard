@@ -12,8 +12,20 @@ import urllib.parse
 import urllib.request
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-GRAFANA = "http://localhost:3000"
-PROMETHEUS = "http://localhost:9090"
+
+
+def _dotenv():
+    """Host ports can be moved in a local .env (GRAFANA_PORT, PROMETHEUS_PORT), the same file compose reads."""
+    try:
+        with open(os.path.join(ROOT, ".env")) as f:
+            return dict(l.strip().split("=", 1) for l in f if "=" in l and not l.lstrip().startswith("#"))
+    except FileNotFoundError:
+        return {}
+
+
+_ENV = {**_dotenv(), **os.environ}
+GRAFANA = f"http://localhost:{_ENV.get('GRAFANA_PORT', '3000')}"
+PROMETHEUS = f"http://localhost:{_ENV.get('PROMETHEUS_PORT', '9090')}"
 API = "http://localhost:8080"
 AUTH = "Basic " + base64.b64encode(b"admin:admin").decode()
 
@@ -100,6 +112,22 @@ def produce(votes, rate, dup=0.0, background=False, **env):
     subprocess.run(cmd, cwd=ROOT, env={**os.environ, **env}, check=True, capture_output=True)
 
 
+def voters(rate, profile="steady", duration_s=None, log_path=None, **opts):
+    """k6 voters through nginx -> ingest (load/vote.js), in the background: the real HTTP path, unlike produce().
+    opts become `-e NAME=value` (RETRY, TIMEOUT_MS, MAX_ATTEMPTS, DUP_SHARE, ...). With log_path the k6 summary
+    is written there."""
+    name = f"voters-{now_ms()}"
+    env = {"PROFILE": profile, "RATE": rate, **({"DURATION": f"{duration_s}s"} if duration_s else {}), **opts}
+    # No k6 log: it writes a warning per failed request, and in a retry storm that alone takes k6 to its CPU limit.
+    cmd = ["docker", "compose", "run", "--rm", "--name", name, "k6", "run", "-q", "--log-output=none"]
+    for k, v in env.items():
+        cmd += ["-e", f"{k}={v}"]
+    cmd.append("/load/vote.js")
+    log(f"voters: {profile} at {rate}/s {opts or ''}")
+    out = open(log_path, "w") if log_path else subprocess.DEVNULL
+    return Background(cmd, name, cwd=ROOT, stdout=out, stderr=subprocess.STDOUT)
+
+
 def broker_lag():
     out = compose("exec", "-T", "redpanda", "rpk", "group", "describe", "counters", capture=True, check=False)
     for line in (out or "").splitlines():
@@ -125,7 +153,8 @@ def counted_total():
 
 def stop_leftover_load():
     """Stop producers and viewers left running by an interrupted scenario, so they can't leak into this one."""
-    out = subprocess.run(["docker", "ps", "-q", "--filter", "name=producer-", "--filter", "name=readers-"],
+    out = subprocess.run(["docker", "ps", "-q", "--filter", "name=producer-", "--filter", "name=readers-",
+                          "--filter", "name=voters-"],
                          capture_output=True, text=True).stdout.split()
     if out:
         log(f"stopping {len(out)} leftover load container(s)")

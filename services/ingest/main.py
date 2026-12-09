@@ -11,6 +11,7 @@ from contextlib import asynccontextmanager
 import asyncpg
 import redis.asyncio as aioredis
 from aiokafka import AIOKafkaProducer
+from aiokafka import errors as kafka_errors
 from fastapi import FastAPI, Request, Response
 from fastapi.responses import JSONResponse
 from prometheus_client import CONTENT_TYPE_LATEST, Counter, Gauge, Histogram, generate_latest
@@ -46,6 +47,9 @@ KAFKA_TIMEOUT_S = float(os.environ.get("KAFKA_TIMEOUT_S", "2"))   # longer than 
 REDIS_TIMEOUT_S = float(os.environ.get("REDIS_TIMEOUT_S", "0.5"))
 REDIS_BACKOFF_S = 1.0             # after a Redis error, skip Redis for this long
 PG_POOL_SIZE = int(os.environ.get("PG_POOL_SIZE", "10"))
+# WRITE_MODE=sync_db: extra time each transaction holds its connection, standing in for a database across the
+# network with a synchronous replica (a few ms per commit). On a laptop a commit takes well under 1 ms.
+DB_DELAY_MS = float(os.environ.get("DB_DELAY_MS", "0"))
 ACKS_DIR = os.environ.get("ACKS_DIR", "/acks")
 HOSTNAME = socket.gethostname()
 
@@ -54,6 +58,7 @@ LATENCY = Histogram("vote_latency_seconds", "POST /vote latency",
                     buckets=(.001, .0025, .005, .01, .025, .05, .1, .25, .5, 1, 2.5, 5))
 INFLIGHT = Gauge("ingest_inflight", "POST /vote requests being processed")
 REDIS_ERRORS = Counter("ingest_redis_errors", "Redis calls that failed open", ["error"])
+KAFKA_ERRORS = Counter("ingest_kafka_errors", "Kafka writes that failed (vote not acked)", ["error"])
 
 
 class State:
@@ -64,6 +69,7 @@ class State:
     inflight = 0
     redis_down_until = 0.0
     background: set[asyncio.Task] = set()      # ACK_MODE=before_write produce tasks
+    kafka_logged: dict[str, float] = {}
 
 
 S = State()
@@ -135,7 +141,9 @@ def redis_usable() -> bool:
 def redis_failed(e: Exception):
     """Skip Redis for a while only when it is down; a single slow reply under overload just fails this call."""
     REDIS_ERRORS.labels(type(e).__name__).inc()
-    if not isinstance(e, RedisConnectionError):
+    # The async pool raises a plain ConnectionError when all its connections are busy: that means ingest is
+    # overloaded, not that Redis is down, so it fails open for this call only (found in the ceiling run).
+    if not isinstance(e, RedisConnectionError) or "Too many connections" in str(e):
         return
     if redis_usable():
         print("redis down, skipping it for", REDIS_BACKOFF_S, "s:", e, flush=True)
@@ -175,11 +183,42 @@ async def produce(vote: dict):
         KAFKA_TIMEOUT_S)
 
 
+# Errors after which an idempotent producer never recovers: after an unclean broker restart its sequence numbers
+# no longer match what the broker kept, and every later write fails at once. A new producer gets a new id.
+FATAL_PRODUCER_ERRORS = tuple(getattr(kafka_errors, name) for name in (
+    "OutOfOrderSequenceNumber", "UnknownProducerIdError", "ProducerFenced", "InvalidProducerEpoch",
+    "IllegalStateError") if hasattr(kafka_errors, name))
+
+
+def kafka_failed(e: Exception):
+    """Log produce errors by type (at most once a second each); replace the producer after a fatal one."""
+    name = type(e).__name__
+    KAFKA_ERRORS.labels(name).inc()
+    now = time.monotonic()
+    if now - S.kafka_logged.get(name, 0) >= 1:
+        S.kafka_logged[name] = now
+        print(f"kafka produce failed: {name}: {e}", flush=True)
+    if isinstance(e, FATAL_PRODUCER_ERRORS) and S.producer is not None:
+        old, S.producer = S.producer, None      # /vote answers 503 until the new producer is up
+        task = asyncio.create_task(replace_producer(old))
+        S.background.add(task)
+        task.add_done_callback(S.background.discard)
+
+
+async def replace_producer(old: AIOKafkaProducer):
+    print("replacing the kafka producer", flush=True)
+    try:
+        await asyncio.wait_for(old.stop(), 5)
+    except Exception:  # noqa: BLE001
+        pass
+    await connect_kafka()
+
+
 async def produce_in_background(vote: dict):
     try:
         await produce(vote)
     except Exception as e:  # noqa: BLE001  # already acked: the vote is lost (scenario #6)
-        print("background produce failed, acked vote lost:", vote["user_id"], e, flush=True)
+        kafka_failed(e)
 
 
 async def write_db(vote: dict) -> bool:
@@ -189,6 +228,8 @@ async def write_db(vote: dict) -> bool:
             "INSERT INTO votes (user_id, contestant_id, vote_id, voted_at) "
             "VALUES ($1, $2, $3, to_timestamp($4)) ON CONFLICT (user_id) DO NOTHING RETURNING contestant_id",
             vote["user_id"], vote["contestant_id"], uuid.UUID(vote["vote_id"]), vote["ts"])
+        if DB_DELAY_MS:
+            await conn.execute("SELECT pg_sleep($1)", DB_DELAY_MS / 1000)
         if inserted is None:
             return False
         await conn.execute(
@@ -267,7 +308,8 @@ async def handle_vote(body: bytes) -> Response:
     else:
         try:
             await produce(vote)
-        except Exception:  # noqa: BLE001  # timeout or broker error: not acked, the client retries
+        except Exception as e:  # noqa: BLE001  # timeout or broker error: not acked, the client retries
+            kafka_failed(e)
             return reply("error", 503)
 
     await after_ack(user_id, contestant_id)

@@ -32,6 +32,8 @@ services:
       DEDUP: ${DEDUP:-redis}
       KAFKA_KEY: ${KAFKA_KEY:-user_id}
       MAX_INFLIGHT: ${MAX_INFLIGHT:-0}
+      PG_POOL_SIZE: ${PG_POOL_SIZE:-10}     # WRITE_MODE=sync_db only
+      DB_DELAY_MS: ${DB_DELAY_MS:-0}       # WRITE_MODE=sync_db only, simulated commit latency
       VOTING_OPEN: ${VOTING_OPEN:-true}
     volumes: ["./data/acks:/acks"]
     deploy: { replicas: 3 }
@@ -93,7 +95,10 @@ services:
   redpanda-init:
     image: redpandadata/redpanda:v24.2.18
     entrypoint: ["/bin/bash", "-c"]
-    command: ["rpk topic create votes -p 8 -X brokers=redpanda:9092 || rpk topic describe votes -X brokers=redpanda:9092"]
+    # write caching off: dev mode acks from memory, so a kill -9 of the broker loses acked votes (scenario 07a)
+    command: ["rpk cluster config set write_caching_default false -X admin.hosts=redpanda:9644
+      && (rpk topic create votes -p 8 -c write.caching=false -X brokers=redpanda:9092
+          || rpk topic alter-config votes --set write.caching=false -X brokers=redpanda:9092)"]
     depends_on:
       redpanda: { condition: service_healthy }
     restart: "no"
@@ -131,7 +136,7 @@ services:
     volumes:
       - ./infra/grafana/provisioning:/etc/grafana/provisioning:ro
       - ./infra/grafana/dashboards:/var/lib/grafana/dashboards:ro
-    ports: ["3000:3000"]
+    ports: ["${GRAFANA_PORT:-3000}:3000"]
     cpus: 0.5
 
   renderer:   # PNGs of dashboard panels for the report: tools/render.py
@@ -180,7 +185,13 @@ services:
       K6_PROMETHEUS_RW_SERVER_URL: http://prometheus:9090/api/v1/write
       K6_PROMETHEUS_RW_TREND_STATS: p(50),p(99)
       K6_OUT: experimental-prometheus-rw   # env, so `docker compose run k6 run ...` keeps it
+      K6_PROMETHEUS_RW_PUSH_INTERVAL: 2s   # default 5s leaves gaps in rate(...[10s])
     entrypoint: ["k6"]
     command: ["run", "/load/vote.js"]
+    # Every client timeout closes a connection, which then sits in TIME_WAIT for 60 s. At ~1,000 timeouts/s the
+    # default ~28k local ports run out in about half a minute and k6 burns its CPU retrying connect() (scenario 04).
+    sysctls:
+      net.ipv4.ip_local_port_range: "1024 65535"
+      net.ipv4.tcp_tw_reuse: 1
     volumes: ["./load:/load:ro", "./scenarios:/scenarios:ro"]
     cpus: 3

@@ -1,0 +1,23 @@
+{
+ "run": "c",
+ "label": "queue: ack after the Kafka write, immediate retries",
+ "flags": {
+  "PG_POOL_SIZE": 4,
+  "DB_DELAY_MS": 12
+ },
+ "client": {
+  "RETRY": "immediate"
+ },
+ "base": 400,
+ "goodput_before_spike": 436,
+ "goodput_during_spike": 1192,
+ "goodput_last_60s": 400,
+ "requests_last_60s": 400,
+ "accepted_by_ingest_last_60s": 395,
+ "votes_offered": 133596,
+ "votes_ok": 133596,
+ "votes_failed": 0,
+ "dropped_iterations": 0,
+ "http_reqs": 133596,
+ "client_p99": "11.74ms"
+}
