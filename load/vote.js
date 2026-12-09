@@ -16,6 +16,7 @@
 //   READERS      leaderboard viewers, each polls every POLL_S seconds (default 0; 5000 with PROFILE=readers)
 //   POLL_S       leaderboard poll interval (default 2)
 //   MAX_VUS      VU cap for the arrival-rate executors (default 3000)
+//   PRE_VUS      VUs created before the start (default RATE/4, min 100); creating VUs mid-run costs k6 CPU
 import http from 'k6/http';
 import exec from 'k6/execution';
 import { sleep } from 'k6';
@@ -34,6 +35,7 @@ const TIMEOUT_MS = Number(__ENV.TIMEOUT_MS || 2000);
 const READERS = Number(__ENV.READERS || (PROFILE === 'readers' ? 5000 : 0));
 const POLL_S = Number(__ENV.POLL_S || 2);
 const MAX_VUS = Number(__ENV.MAX_VUS || 3000);
+const PRE_VUS = Number(__ENV.PRE_VUS || 0);
 
 // Votes users want to send, without retries -> k6_votes_offered_total.
 const offered = new Counter('votes_offered');
@@ -45,7 +47,7 @@ const failed = new Counter('votes_failed');
 // --- load profile ---------------------------------------------------------------
 
 function voters() {
-  const base = { exec: 'vote', timeUnit: '1s', preAllocatedVUs: Math.min(MAX_VUS, Math.max(100, Math.ceil(RATE / 4))),
+  const base = { exec: 'vote', timeUnit: '1s', preAllocatedVUs: Math.min(MAX_VUS, PRE_VUS || Math.max(100, Math.ceil(RATE / 4))),
                  maxVUs: MAX_VUS };
   if (PROFILE === 'spike') {
     return { ...base, executor: 'ramping-arrival-rate', startRate: RATE, stages: [
