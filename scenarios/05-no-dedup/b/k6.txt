@@ -1,0 +1,20 @@
+
+     data_received..................: 13 MB 210 kB/s
+     data_sent......................: 11 MB 176 kB/s
+     http_req_blocked...............: avg=8.3µs   p(50)=2.79µs  p(95)=5.25µs  p(99)=21.08µs  max=17.48ms 
+     http_req_connecting............: avg=4.29µs  p(50)=0s      p(95)=0s      p(99)=0s       max=17.44ms 
+     http_req_duration..............: avg=5.18ms  p(50)=4.22ms  p(95)=8.04ms  p(99)=21.25ms  max=223.12ms
+       { expected_response:true }...: avg=5.18ms  p(50)=4.22ms  p(95)=8.04ms  p(99)=21.25ms  max=223.12ms
+     http_req_failed................: 0.00% 0 out of 60000
+     http_req_receiving.............: avg=28.64µs p(50)=23.58µs p(95)=65.79µs p(99)=150.25µs max=7.3ms   
+     http_req_sending...............: avg=22.09µs p(50)=9.41µs  p(95)=32.29µs p(99)=98.95µs  max=53.85ms 
+     http_req_tls_handshaking.......: avg=0s      p(50)=0s      p(95)=0s      p(99)=0s       max=0s      
+     http_req_waiting...............: avg=5.12ms  p(50)=4.18ms  p(95)=7.97ms  p(99)=21.19ms  max=223.07ms
+     http_reqs......................: 60000 999.912197/s
+     iteration_duration.............: avg=5.3ms   p(50)=4.33ms  p(95)=8.21ms  p(99)=22.07ms  max=223.37ms
+     iterations.....................: 60000 999.912197/s
+     votes_offered..................: 60000 999.912197/s
+     votes_ok.......................: 60000 999.912197/s
+     vus............................: 4     min=2          max=89 
+     vus_max........................: 250   min=250        max=250
+
