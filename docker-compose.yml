@@ -22,7 +22,9 @@ services:
   ingest:
     <<: *app
     build: { context: ./services, args: { SERVICE: ingest } }
-    command: uvicorn main:app --host 0.0.0.0 --port 8000 --no-access-log
+    # Keep idle connections longer than nginx does (60 s): with uvicorn's default 5 s, nginx reuses a connection
+    # uvicorn has just closed, gets a reset, marks the replica failed for 10 s, and with all three marked returns 502.
+    command: uvicorn main:app --host 0.0.0.0 --port 8000 --no-access-log --timeout-keep-alive 75
     environment:
       <<: *app-env
       WRITE_MODE: ${WRITE_MODE:-queue}
@@ -57,7 +59,7 @@ services:
   aggregator:
     <<: *app
     build: { context: ./services, args: { SERVICE: aggregator } }
-    command: uvicorn main:app --host 0.0.0.0 --port 8000 --no-access-log
+    command: uvicorn main:app --host 0.0.0.0 --port 8000 --no-access-log --timeout-keep-alive 75   # see ingest
     environment:
       <<: *app-env
       LEADERBOARD_MODE: ${LEADERBOARD_MODE:-snapshot}
