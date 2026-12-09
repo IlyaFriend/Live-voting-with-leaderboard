@@ -11,6 +11,7 @@ from contextlib import asynccontextmanager
 import asyncpg
 import redis.asyncio as aioredis
 from aiokafka import AIOKafkaProducer
+from aiokafka import errors as kafka_errors
 from fastapi import FastAPI, Request, Response
 from fastapi.responses import JSONResponse
 from prometheus_client import CONTENT_TYPE_LATEST, Counter, Gauge, Histogram, generate_latest
@@ -57,6 +58,7 @@ LATENCY = Histogram("vote_latency_seconds", "POST /vote latency",
                     buckets=(.001, .0025, .005, .01, .025, .05, .1, .25, .5, 1, 2.5, 5))
 INFLIGHT = Gauge("ingest_inflight", "POST /vote requests being processed")
 REDIS_ERRORS = Counter("ingest_redis_errors", "Redis calls that failed open", ["error"])
+KAFKA_ERRORS = Counter("ingest_kafka_errors", "Kafka writes that failed (vote not acked)", ["error"])
 
 
 class State:
@@ -67,6 +69,7 @@ class State:
     inflight = 0
     redis_down_until = 0.0
     background: set[asyncio.Task] = set()      # ACK_MODE=before_write produce tasks
+    kafka_logged: dict[str, float] = {}
 
 
 S = State()
@@ -180,11 +183,42 @@ async def produce(vote: dict):
         KAFKA_TIMEOUT_S)
 
 
+# Errors after which an idempotent producer never recovers: after an unclean broker restart its sequence numbers
+# no longer match what the broker kept, and every later write fails at once. A new producer gets a new id.
+FATAL_PRODUCER_ERRORS = tuple(getattr(kafka_errors, name) for name in (
+    "OutOfOrderSequenceNumber", "UnknownProducerIdError", "ProducerFenced", "InvalidProducerEpoch",
+    "IllegalStateError") if hasattr(kafka_errors, name))
+
+
+def kafka_failed(e: Exception):
+    """Log produce errors by type (at most once a second each); replace the producer after a fatal one."""
+    name = type(e).__name__
+    KAFKA_ERRORS.labels(name).inc()
+    now = time.monotonic()
+    if now - S.kafka_logged.get(name, 0) >= 1:
+        S.kafka_logged[name] = now
+        print(f"kafka produce failed: {name}: {e}", flush=True)
+    if isinstance(e, FATAL_PRODUCER_ERRORS) and S.producer is not None:
+        old, S.producer = S.producer, None      # /vote answers 503 until the new producer is up
+        task = asyncio.create_task(replace_producer(old))
+        S.background.add(task)
+        task.add_done_callback(S.background.discard)
+
+
+async def replace_producer(old: AIOKafkaProducer):
+    print("replacing the kafka producer", flush=True)
+    try:
+        await asyncio.wait_for(old.stop(), 5)
+    except Exception:  # noqa: BLE001
+        pass
+    await connect_kafka()
+
+
 async def produce_in_background(vote: dict):
     try:
         await produce(vote)
     except Exception as e:  # noqa: BLE001  # already acked: the vote is lost (scenario #6)
-        print("background produce failed, acked vote lost:", vote["user_id"], e, flush=True)
+        kafka_failed(e)
 
 
 async def write_db(vote: dict) -> bool:
@@ -274,7 +308,8 @@ async def handle_vote(body: bytes) -> Response:
     else:
         try:
             await produce(vote)
-        except Exception:  # noqa: BLE001  # timeout or broker error: not acked, the client retries
+        except Exception as e:  # noqa: BLE001  # timeout or broker error: not acked, the client retries
+            kafka_failed(e)
             return reply("error", 503)
 
     await after_ack(user_id, contestant_id)
