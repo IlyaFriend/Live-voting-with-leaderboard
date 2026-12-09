@@ -13,10 +13,10 @@ Targets from the [problem statement](../README.md#non-functional-requirements).
 
 | Requirement | Target | Measured | Met? | Where |
 |---|---|---|---|---|
-| Ingestion throughput | ≥ 10,000 votes/s sustained, ≥ 30,000 peak | about 6,000 votes/s with every vote confirmed; at 8,000, 99.5% confirmed in time with p99 about 370 ms; peak not tested | no, about 60% of the target; ingest CPU is the most likely limit | [ceiling](../scenarios/ceiling/) |
-| Acknowledgement latency | p99 ≤ 100 ms | 10 to 49 ms up to 6,000 votes/s, apart from one 10 s spike at 2,000 (p99 149 ms over that step); about 300 ms from 7,000 | yes up to 6,000 votes/s | [ceiling](../scenarios/ceiling/) |
+| Ingestion throughput | ≥ 10,000 votes/s sustained, ≥ 30,000 peak | about 6,000 votes/s inside the latency target; 7,000 all confirmed with p99 170 ms; at 8,000 ingest accepts about 7,200 and 8% time out; peak not tested | no, about 60% of the target; ingest CPU is the most likely limit | [ceiling](../scenarios/ceiling/) |
+| Acknowledgement latency | p99 ≤ 100 ms | 8 to 41 ms up to 5,000 votes/s, 102 ms at the client (50 ms inside ingest) at 6,000; 170 ms at 7,000 | yes up to 6,000 votes/s, at the edge there | [ceiling](../scenarios/ceiling/) |
 | Leaderboard freshness | ≤ 2 s behind under peak load | p99 at most 1.86 s with `AGG_INTERVAL_MS` ≤ 1000 at 1,000 to 8,000 counted votes/s; up to 2.85 s with a 2 s interval | yes, with an interval of 1 s or less | [lag grid](../scenarios/lag-grid/) |
-| Durability | an acknowledged vote is never lost | 660,000 acked = 660,000 stored through a killed worker, aggregator and Postgres, with votes written to Kafka directly; 1,434,555 acked = stored through ingest with no failure injected; through ingest: 0 acked votes lost with Redis, Redpanda and an ingest replica killed in turn, and 0 with an ingest replica killed during a broker pause | yes. Two fixes were needed: Redpanda's dev-mode write caching lost 43 acked votes on a broker `kill -9`, and ingest could not write to Kafka after a broker restart until it was restarted | [07](../scenarios/07-failures/), [06](../scenarios/06-ack-before-write/), [ceiling](../scenarios/ceiling/) |
+| Durability | an acknowledged vote is never lost | 660,000 acked = 660,000 stored through a killed worker, aggregator and Postgres, with votes written to Kafka directly; 1,417,197 acked = stored through ingest with no failure injected; through ingest: 0 acked votes lost with Redis, Redpanda and an ingest replica killed in turn, and 0 with an ingest replica killed during a broker pause | yes. Two fixes were needed: Redpanda's dev-mode write caching lost 43 acked votes on a broker `kill -9`, and ingest could not write to Kafka after a broker restart until it was restarted | [07](../scenarios/07-failures/), [06](../scenarios/06-ack-before-write/), [ceiling](../scenarios/ceiling/) |
 | Exactly-once counting | no vote counted twice | `SUM(counters)` = `count(*)` and the final result = `GROUP BY`, in all the runs above; with 20% repeat votes and Redis dedup off, the primary key drops every repeat | yes | [07](../scenarios/07-failures/), [ceiling](../scenarios/ceiling/) |
 | Availability | ingestion keeps working when a worker or the aggregator fails | counting went on through both failures, and the leaderboard was unavailable for about 20 s while the aggregator was down. On the ingest side, users noticed nothing with Redis down (986 against 989 votes/s confirmed) or with one of three ingest replicas killed. With Kafka down, ingest answers 503 and acks nothing for 30 s, and is back to 90% within 24 s | yes, except a Kafka outage, which stops voting (one broker, no replication); reads have no replica | [07](../scenarios/07-failures/) |
 
@@ -40,9 +40,10 @@ Targets from the [problem statement](../README.md#non-functional-requirements).
 ## Ceiling
 
 Votes go through the whole system (k6, nginx, ingest, Kafka, workers, Postgres) in steps from 1,000 to 8,000
-votes/s. Every step up to 6,000 is flat: all votes confirmed, p99 under 50 ms, queue empty. From 7,000 latency
-rises to about 300 ms. Ingest is the only service near its CPU limit there, while k6 is not throttled and the
-workers keep up. 1,434,555 votes, invariants ✅. On A's laptop the same path tops out at about 2,000 votes/s, so
+votes/s. Every step up to 6,000 is flat: all votes confirmed, queue empty, p99 inside ingest at most 50 ms
+(102 ms at the client at 6,000). At 7,000 every vote is still confirmed with p99 170 ms, and ingest is the only
+service near its CPU limit while k6 is barely throttled and the workers keep up; at 8,000 8% time out.
+1,417,197 votes, invariants ✅. On A's laptop the same path tops out at about 2,000 votes/s, so
 A's scenarios run at 400 to 1,500 votes/s, with the reason given in each README. Two problems on the ingest path found during this measurement are described in
 its README. [ceiling](../scenarios/ceiling/)
 

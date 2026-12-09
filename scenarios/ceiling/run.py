@@ -25,6 +25,7 @@ RATES = [1000, 2000, 3000, 4000, 5000, 6000, 7000, 8000]
 STEP_S = 40
 WINDOW_S = 30          # server-side metrics: the last 30 s of each step's load
 IDLE_TIMEOUT_S = 120
+IDLE_POLLS = 5
 PANELS = ["votes_rate", "ingest_latency", "ingest_inflight", "cpu", "throttling", "kafka_lag"]
 GIF_PANELS = ["votes_rate", "ingest_latency", "cpu"]
 SERVICES = ["nginx", "ingest", "worker", "postgres", "redpanda", "k6"]
@@ -49,10 +50,13 @@ def k6_step(rate: int) -> dict:
 
 def wait_ingest_idle() -> int:
     """Seconds until ingest holds no request: after a client gives up, ingest still finishes what it queued."""
-    start = time.time()
+    # Zero for IDLE_POLLS polls in a row: past the overload, requests still wait in nginx and in the listen backlog,
+    # so one zero sample can come before the last of them reaches ingest (seen at 8,000 votes/s).
+    start, zeros = time.time(), 0
     while time.time() - start < IDLE_TIMEOUT_S:
-        if (s.prom("sum(ingest_inflight)") or 0) == 0:
-            return round(time.time() - start)
+        zeros = zeros + 1 if (s.prom("sum(ingest_inflight)") or 0) == 0 else 0
+        if zeros == IDLE_POLLS:
+            return round(time.time() - start) - IDLE_POLLS + 1
         time.sleep(1)
     sys.exit("ingest did not go idle")
 

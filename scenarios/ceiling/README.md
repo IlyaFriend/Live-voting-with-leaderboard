@@ -6,11 +6,12 @@ load and performance).
 
 ## How it was measured
 
-`python3 scenarios/ceiling/run.py` (about 7 minutes). k6 (`load/vote.js`, `PROFILE=steady`) sends Zipf votes
+`python3 scenarios/ceiling/run.py` (about 10 minutes). k6 (`load/vote.js`, `PROFILE=steady`) sends Zipf votes
 from unique users through nginx to the three ingest replicas, then Kafka, the four workers and Postgres. The rate
 goes up in 40 s steps from 1,000 to 8,000 votes/s with client retries off (`RETRY=none`), so every failure
 counts. Server-side numbers are averaged over the last 30 s of each step's load. Between steps the script waits
-until ingest holds no requests and the queue is empty.
+until ingest holds no requests and the queue is empty. Redpanda runs with write caching off, so it acks a vote
+only after writing it to disk.
 
 ```mermaid
 flowchart LR
@@ -31,36 +32,41 @@ Other panels: [requests held by ingest](ingest_inflight.png), [CPU throttling](t
 
 | Offered, votes/s | Confirmed in time/s | Timed out | Not started by k6 | p99 at the client | p99 inside ingest | Stored/s | Ingest CPU (limit 2.25) |
 |---|---|---|---|---|---|---|---|
-| 1,000 | 1,000 | 0 | 0 | 10 ms | 10 ms | 1,004 | 0.44 |
-| 2,000 | 2,000 | 0 | 0 | 149 ms | 106 ms | 2,001 | 0.91 |
-| 3,000 | 3,000 | 0 | 0 | 12 ms | 10 ms | 2,978 | 1.04 |
-| 4,000 | 4,000 | 0 | 0 | 18 ms | 19 ms | 3,986 | 1.30 |
-| 5,000 | 5,000 | 0 | 0 | 32 ms | 24 ms | 5,037 | 1.59 |
-| 6,000 | 6,000 | 0 | 0 | 49 ms | 47 ms | 6,058 | 1.80 |
-| 7,000 | 6,899 | 0 | 4,041 | 313 ms | 240 ms | 6,811 | 1.96 |
-| 8,000 | 7,961 | 152 | 1,409 | 365 ms | 378 ms | 7,714 | 1.92 |
+| 1,000 | 1,000 | 0 | 0 | 8 ms | 10 ms | 1,003 | 0.43 |
+| 2,000 | 2,000 | 0 | 0 | 9 ms | 10 ms | 2,016 | 0.72 |
+| 3,000 | 3,000 | 0 | 0 | 11 ms | 10 ms | 2,983 | 1.02 |
+| 4,000 | 4,000 | 0 | 0 | 18 ms | 21 ms | 4,054 | 1.30 |
+| 5,000 | 5,000 | 0 | 0 | 41 ms | 44 ms | 4,956 | 1.60 |
+| 6,000 | 6,000 | 0 | 0 | 102 ms | 50 ms | 6,022 | 1.79 |
+| 7,000 | 7,000 | 0 | 0 | 170 ms | 229 ms | 7,129 | 2.00 |
+| 8,000 | 7,221 | 23,672 | 7,492 | 2,000 ms | 479 ms | 7,160 | 2.13 |
 
 All columns, including CPU of the other services and k6 throttling: [results.md](results.md). Invariants after
-the run ([invariants.txt](invariants.txt)): 1,434,555 acked = stored = counted, and the final result equals
-`GROUP BY`.
+the run ([invariants.txt](invariants.txt)): 1,417,197 acked = stored = counted, and the final result equals
+`GROUP BY`. The script's own check ran a little too early and failed the last comparison: after the 8,000 step
+about 60 requests that clients had already given up on were still on their way to ingest, so the final result
+and the `GROUP BY` were read at different counts. The file above is the same check run again once they had
+landed. Nothing was lost or counted twice in either check. `run.py` now waits until ingest has held no
+requests for 5 s, not for a single zero sample.
 
-The ceiling is about 6,000 votes/s: every vote confirmed and p99 under 50 ms, inside the 100 ms target. 60% of
-it, the base load for the ingest-side scenarios, is about 3,600 votes/s. Each step is a single 40 s run.
+The ceiling is about 6,000 votes/s: every vote confirmed, p99 inside ingest 50 ms and at the client 102 ms,
+right at the 100 ms target. 60% of it, the base load for the ingest-side scenarios, is about 3,600 votes/s. Each
+step is a single 40 s run.
 
 ## Why
 
 Up to 6,000 votes/s each step is flat. Everything offered is accepted and stored within the same second, and
-ingest holds fewer than 120 requests at a time. The 2,000 step is the exception: for about 10 s in the middle of
-it the p99 inside ingest rose to 200 ms and then fell back. We don't know why; the steps on either side stay at
-10 to 20 ms.
+ingest holds at most 168 requests at a time. Between 5,000 and 6,000 the p99 at the client doubles while the
+one inside ingest barely moves, so the extra wait is most likely in front of ingest, in nginx or the connection
+queue. We did not measure where.
 
-At 7,000 the p99 rises to about 300 ms, and k6 could not start 4,041 of the 280,000 votes on time because it ran
-out of free virtual users while replies were slow. At 8,000 ingest holds up to 1,600 requests at once, p99 is
-about 370 ms and 152 votes time out after 2 s.
+At 7,000 every vote is still confirmed, but p99 is 170 ms at the client and 229 ms inside ingest. At 8,000 ingest
+holds up to 1,264 requests at once, 23,672 votes (8%) time out after 2 s and k6 could not start another 7,492
+because all its virtual users were waiting. Ingest still accepts about 7,200 votes/s; that is what it can do.
 
-Ingest is the most likely limit. At 7,000 it uses 1.96 of its 2.25 cores and is the only service near its cap;
-the workers use about 0.9 of 2, Postgres 0.5 of 2, Redpanda 0.3 of 1 and nginx 0.5 of 1. k6 was not throttled at
-that step (0.01 s/s), so the load generator did not hold it back. Each ingest replica is one Python process
+Ingest is the most likely limit. At 7,000 it uses 2.00 of its 2.25 cores and is the only service near its cap;
+the workers use about 1.0 of 2, Postgres 0.5 of 2, Redpanda 0.3 of 1 and nginx 0.4 of 1. k6 was barely throttled
+at that step (0.02 s/s), so the load generator did not hold it back. Each ingest replica is one Python process
 capped at 0.75 of a core. The workers kept up at every step, and the queue was empty a second or two after each
 one.
 
@@ -68,6 +74,10 @@ The problem statement asks for 10,000 votes/s sustained. On this laptop, with th
 about 60% of that. The counting side has room to spare: with votes written straight to Kafka the workers count
 8,000 votes/s in the [lag grid](../lag-grid/) and 143,000 with batches in [#3](../03-hot-counter/). More ingest
 replicas or more CPU per replica would be the next thing to try; we have not tried it.
+
+An earlier run of this scenario, before Redpanda's write caching was turned off and before the Redis pool fix
+below, gave the same ceiling: 6,000 votes/s with p99 49 ms, 6,899 confirmed of 7,000. It also had a 10 s spike
+to 149 ms at 2,000 votes/s that this run does not show, so we take it for a one-off.
 
 ## Found while measuring
 
@@ -85,4 +95,5 @@ down here for A.
    counted twice, because the `votes` primary key drops repeats (invariants ✅), but for that second the
    duplicate check is off and `stats:acked_total` misses the votes it accepts. A blocking pool removes the
    error, but in our one test run with it ingest held up to 2,500 requests under overload against 1,400 in the
-   run before, so it is not in this branch. A bounded wait that fails open for that one call, without marking Redis down, is the likely fix.
+   run before. A has since made ingest fail open for that one call without marking Redis down; the run above
+   logged no Redis errors.
