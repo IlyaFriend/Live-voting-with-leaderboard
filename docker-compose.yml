@@ -95,7 +95,10 @@ services:
   redpanda-init:
     image: redpandadata/redpanda:v24.2.18
     entrypoint: ["/bin/bash", "-c"]
-    command: ["rpk topic create votes -p 8 -X brokers=redpanda:9092 || rpk topic describe votes -X brokers=redpanda:9092"]
+    # write caching off: dev mode acks from memory, so a kill -9 of the broker loses acked votes (scenario 07a)
+    command: ["rpk cluster config set write_caching_default false -X admin.hosts=redpanda:9644
+      && (rpk topic create votes -p 8 -c write.caching=false -X brokers=redpanda:9092
+          || rpk topic alter-config votes --set write.caching=false -X brokers=redpanda:9092)"]
     depends_on:
       redpanda: { condition: service_healthy }
     restart: "no"
